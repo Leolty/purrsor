@@ -219,8 +219,8 @@ function tick(time) {
 
 // MARK: What the visitor does
 
-addEventListener('pointermove', e => {
-  if (e.pointerType !== 'mouse') return;
+/** The mouse is here, whether it moved or was only pressed. */
+function follow(e) {
   hand = [e.clientX, e.clientY]; under = e.target; isInside = true; isBrowserMenu = false;
   if (Math.hypot(hand[0] - restedAt[0], hand[1] - restedAt[1]) > 3) { isTyping = false; lastKey = -1e9; restedAt = hand; }
   if (mode === 'home') return;
@@ -228,11 +228,12 @@ addEventListener('pointermove', e => {
   at = hand;
   const shake = shakes.moved(at, performance.now() / 1000);
   if (shake) { cat.handle('shake', shake === 'hard'); suggest(); }
-});
+}
+addEventListener('pointermove', e => { if (e.pointerType === 'mouse') follow(e); });
 root.addEventListener('pointerleave', () => { isInside = false; });
 root.addEventListener('pointerenter', () => { isInside = true; });
 addEventListener('pointerdown', e => {
-  if (e.pointerType === 'mouse') { if (mode === 'mouse') { isTyping = false; lastKey = -1e9; cat.handle('press', ['left', 'both', 'right'][e.button] ?? 'left'); } return; }
+  if (e.pointerType === 'mouse') { follow(e); if (mode === 'mouse') { isTyping = false; lastKey = -1e9; cat.handle('press', ['left', 'both', 'right'][e.button] ?? 'left'); } return; }
   // A tap at the top of the page calls the cat.
   if (mode === 'show' && hero.contains(e.target)) { at = [e.pageX, e.pageY]; act = 0; actTime = 0; rests = 7; suggest(); setTimeout(() => { cat.handle('press', 'left'); setTimeout(() => cat.handle('release'), 110); }, 420); }
 }, true);

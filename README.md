@@ -108,7 +108,7 @@ scripts/test.sh           # runs the tests
 
 No video, no sprite sheet. The cat is a small 3D figure with bones that are moved by code, and the graphics chip draws it anew for every frame, up to 120 times per second. That is why it can face any direction, blend from any pose into any other and stay sharp at any size.
 
-| | |
+| Folder | What it is |
 | --- | --- |
 | [`Sources/CatKit`](Sources/CatKit) | The cat, without any windows. `Rig` and `Pose` describe the skeleton, `Clip` holds the 16 animations and `Cat` decides what to do next. `Shader` draws it as one smooth shape made of blended spheres and capsules. `Voice` computes the meow and the purr. |
 | [`Sources/Purrsor`](Sources/Purrsor) | The Mac app. A transparent window that ignores clicks covers each display, and the cat moves inside it. |
