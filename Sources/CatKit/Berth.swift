@@ -85,6 +85,12 @@ public struct Berth: Sendable {
         return most
     }
 
+    /// For the project page, which has no time to measure the cat before it shows it.
+    var web: String {
+        func rows(_ t: [Vec3]) -> String { Web.list(t.flatMap { [$0.x, $0.y, $0.z] }.map { ($0 * 1000).rounded() / 1000 }) }
+        return "{ height: \(Web.number(height)), back: \(Web.number(back)), extent: \(Web.list(Berth.cat)),\nrunning: \(rows(running)),\nstanding: \(rows(standing)) }"
+    }
+
     private static func direction(_ i: Int) -> Vec2 {
         let a = 2 * .pi * Float(i) / Float(directions)
         return Vec2(cos(a), sin(a))

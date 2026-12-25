@@ -7,6 +7,7 @@ import CatKit
 //   catshot icon AppIcon.iconset      every size of the app icon, for iconutil
 //   catshot film frames               the frames of the README animation
 //   catshot backdrop folder           the picture behind the icons in the disk image
+//   catshot web docs/page/data.js     what the project page needs to draw the same cat
 //   catshot bench
 let args = Array(CommandLine.arguments.dropFirst())
 func option(_ name: String, _ fallback: String) -> String {
@@ -51,6 +52,7 @@ case "film" where args.count > 1: try Film.shoot(renderer, to: URL(fileURLWithPa
 case "character" where args.count > 2:
     guard let pet = Pet.all.first(where: { $0.id == args[1] }) else { print("There is no character called \(args[1]). Put it into Pet.all in Sources/CatKit/Pet.swift."); exit(1) }
     try save(CharacterSheet.draw(pet, renderer), to: URL(fileURLWithPath: args[2]))
+case "web" where args.count > 1: try Web.module().write(toFile: args[1], atomically: true, encoding: .utf8)
 default:
-    print("usage: catshot sheet <out.png> [options] | icon <folder> | film <folder> | backdrop <folder> | bench | character <id> <out.png>")
+    print("usage: catshot sheet <out.png> [options] | icon <folder> | film <folder> | backdrop <folder> | web <data.js> | bench | character <id> <out.png>")
 }

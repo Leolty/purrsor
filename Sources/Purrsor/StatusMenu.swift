@@ -91,7 +91,7 @@ import ServiceManagement
                 let alert = NSAlert()
                 alert.messageText = "macOS didn’t accept the change"
                 alert.informativeText = "Move Purrsor to your Applications folder and try again, or change it in System Settings under General, Login Items.\n\n\(error.localizedDescription)"
-                NSApp.activate()
+                NSApp.comeForward()
                 alert.runModal()
             }
         }
@@ -101,7 +101,6 @@ import ServiceManagement
 @MainActor enum About {
     static let repository = URL(string: "https://github.com/Leolty/purrsor")!
     static let post = URL(string: "https://x.com/bitan_builds/status/2136065279038029899")!
-    static let original = URL(string: "https://www.catcursor.space")!
 
     static func show() {
         let text = NSMutableAttributedString()
@@ -113,15 +112,20 @@ import ServiceManagement
             attributes[.link] = link
             text.append(NSAttributedString(string: s, attributes: attributes))
         }
-        add("An open-source replica of the cat cursor that bitan paul (@bitan_builds) showed in ")
-        add("this post on X", post)
-        add(".\nThe cat’s design is theirs. Their own app is at ")
-        add("catcursor.space", original)
-        add(". Purrsor is not connected to it.\n")
+        add("Inspired by, and a replica of, the cat cursor in ")
+        add("bitan paul’s post on X", post)
+        add(".\nBuilt by Claude Code (Opus 5.6 Max).\n")
         add("Source code", repository)
-        NSApp.activate()
+        NSApp.comeForward()
         NSApp.orderFrontStandardAboutPanel(options: [.credits: text])
     }
+}
+
+extension NSApplication {
+    /// Brings Purrsor to the front, because someone has just asked for one of its windows.
+    ///
+    /// `activate()` alone is ignored when a menu bar app has only just been opened, and the window would stay behind the others.
+    func comeForward() { activate(ignoringOtherApps: true) }
 }
 
 /// Asks GitHub for the newest release, only when told to.
@@ -142,7 +146,7 @@ import ServiceManagement
                 alert.informativeText = "You have version \(current)."
                 alert.addButton(withTitle: "Open the Download Page")
                 alert.addButton(withTitle: "Later")
-                NSApp.activate()
+                NSApp.comeForward()
                 if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(release.html_url) }
                 return
             }
@@ -152,7 +156,7 @@ import ServiceManagement
             alert.messageText = "Couldn’t check for updates"
             alert.informativeText = error.localizedDescription
         }
-        NSApp.activate()
+        NSApp.comeForward()
         alert.runModal()
     }
 }

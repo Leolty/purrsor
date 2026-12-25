@@ -1,0 +1,969 @@
+// The cat of the app, for a browser. A translation of Sources/CatKit, part by part; the tests compare the two.
+// Lengths are in cat units, angles in degrees. On the screen, y points down.
+import { data } from './data.js';
+
+// MARK: Math
+
+const TAU = Math.PI * 2;
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const saturate = x => clamp(x, 0, 1);
+const ease = t => { const x = saturate(t); return x * x * (3 - 2 * x); };
+const ramp = (a, b, x) => ease((x - a) / (b - a));
+const wave = turns => Math.sin(turns * TAU);
+const fract = x => x - Math.floor(x);
+const radians = d => d * Math.PI / 180, degrees = r => r * 180 / Math.PI;
+const wrap = a => { const r = (a + 180) % 360; return (r < 0 ? r + 360 : r) - 180; };
+const settle = (dt, rate) => 1 - Math.exp(-dt * rate);
+
+const add = (a, b) => a.map((x, i) => x + b[i]);
+const sub = (a, b) => a.map((x, i) => x - b[i]);
+const scale = (a, k) => a.map(x => x * k);
+const mixed = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
+const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+const size = a => Math.sqrt(dot(a, a));
+const apart = (a, b) => size(sub(a, b));
+const unit = a => scale(a, 1 / size(a));
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+// Matrices are three columns.
+const times = (m, v) => [m[0][0] * v[0] + m[1][0] * v[1] + m[2][0] * v[2], m[0][1] * v[0] + m[1][1] * v[1] + m[2][1] * v[2], m[0][2] * v[0] + m[1][2] * v[1] + m[2][2] * v[2]];
+const product = (a, b) => b.map(c => times(a, c));
+
+function rotation(yaw, pitch, roll) {
+  const cy = Math.cos(radians(yaw)), sy = Math.sin(radians(yaw)), cp = Math.cos(radians(pitch)), sp = Math.sin(radians(pitch)), cr = Math.cos(radians(roll)), sr = Math.sin(radians(roll));
+  return product(product([[cy, sy, 0], [-sy, cy, 0], [0, 0, 1]], [[cp, 0, sp], [0, 1, 0], [-sp, 0, cp]]), [[1, 0, 0], [0, cr, sr], [0, -sr, cr]]);
+}
+
+/** Exact for critical damping and sub-stepped otherwise, so it is stable at any frame rate. */
+class Spring {
+  constructor(x = 0, v = 0) { this.x = x; this.v = v; }
+  step(target, omega, dt, zeta = 1) {
+    if (!(dt > 0)) return;
+    if (zeta >= 0.999) {
+      const d = this.x - target, k = (this.v + omega * d) * dt, e = Math.exp(-omega * dt);
+      this.x = target + (d + k) * e;
+      this.v = (this.v - omega * k) * e;
+    } else {
+      const n = Math.max(1, Math.ceil(dt * omega * 6)), h = dt / n;
+      for (let i = 0; i < n; i++) { this.v += (-omega * omega * (this.x - target) - 2 * zeta * omega * this.v) * h; this.x += this.v * h; }
+    }
+  }
+  snap(x) { this.x = x; this.v = 0; }
+}
+
+class Spring2 {
+  constructor(p = [0, 0]) { this.x = new Spring(p[0]); this.y = new Spring(p[1]); }
+  get position() { return [this.x.x, this.y.x]; }
+  get velocity() { return [this.x.v, this.y.v]; }
+  step(t, omega, dt) { this.x.step(t[0], omega, dt); this.y.step(t[1], omega, dt); }
+  snap(p) { this.x.snap(p[0]); this.y.snap(p[1]); }
+  stop() { this.x.v = 0; this.y.v = 0; }
+}
+
+// MARK: Poses
+
+const C = Object.fromEntries(data.channels.map((name, i) => [name, i]));
+export const clips = data.clips;
+const swats = { left: 'frontLeft', right: 'frontRight', both: null };
+
+/** A moment of an animation, from 0 to 1. */
+export function pose(pet, clip, u) {
+  const { steps, still, moving } = data.moves[pet.moves][clip], at = saturate(u) * steps, i = Math.min(steps - 1, Math.floor(at)), t = at - i, p = still.slice();
+  for (const c in moving) p[c] = lerp(moving[c][i], moving[c][i + 1], t);
+  return p;
+}
+
+/** Where a paw is when it hits the pointer: on the ground in front, and with the arm stretched up beside the head. */
+function reachOf(pet, swat) {
+  const paw = p => {
+    const at = c => [p[C[c + 'F']], p[C[c + 'L']], p[C[c + 'U']] + pet.build.leg[2]];
+    return swats[swat] ? at(swats[swat]) : scale(add(at('frontLeft'), at('frontRight')), 0.5);
+  };
+  return { low: add(paw(pose(pet, swat, 0.5)), [pet.build.limb[3], 0, 0]), high: paw(raised(pet, swat)) };
+}
+
+function raised(pet, swat) {
+  const p = pose(pet, swat, 0.27), up = p[C.chestU] + 0.92;
+  if (swat !== 'right') { p[C.frontLeftF] = 0.5; p[C.frontLeftL] = 0.70; p[C.frontLeftU] = up; }
+  if (swat !== 'left') { p[C.frontRightF] = 0.5; p[C.frontRightL] = -0.70; p[C.frontRightU] = up; }
+  p[C.headPitch] += 8;
+  return p;
+}
+
+/** A swat at something above the cat. */
+function tap(pet, swat, u) {
+  const up = raised(pet, swat), over = up.slice();
+  for (const c of [C.frontLeftU, C.frontRightU]) if (up[c] > 0.6) over[c] += 0.28;
+  if (u < 0.3) return mixed(pose(pet, swat, u), over, ramp(0, 0.2, u));
+  if (u < 0.62) return mixed(over, up, ramp(0.30, 0.42, u));
+  return mixed(up, pose(pet, swat, 1), ramp(0.62, 1, u));
+}
+
+// MARK: Bones
+
+const segments = 12;
+
+function skeleton(p, build) {
+  const whole = rotation(p[C.yaw], p[C.pitch], p[C.roll]), pivot = p[C.pivot], shift = [p[C.shiftF], p[C.shiftL], p[C.shiftU] + pivot];
+  const place = v => add(times(whole, [v[0], v[1], v[2] - pivot]), shift);
+  const pel = [p[C.pelvisF], p[C.pelvisL], p[C.pelvisU]], che = [p[C.chestF], p[C.chestL], p[C.chestU]], hed = [p[C.headF], p[C.headL], p[C.headU]];
+  const turn = rotation(p[C.headYaw], p[C.headPitch], p[C.headRoll]);
+  const pelvis = place(pel), chest = place(che), middle = scale(add(pel, che), 0.5);
+  middle[2] -= p[C.ball] > 0.5 ? 0 : build.belly[0];
+  const spine = sub(chest, pelvis), left = times(whole, [0, 1, 0]), forward = size(spine) > 1e-5 ? unit(spine) : times(whole, [1, 0, 0]);
+
+  const leg = (channel, root, ahead, s, bend) => {
+    const side = s * build.limb[0], bone = build.limb[2], i = C[channel], lift = p[i + 2], free = lift > 0.4 || lift < -0.1;
+    const hip = add(root, [ahead, side, -build.limb[1]]), foot = [p[i], p[i + 1], lift + build.leg[2] + 0.006];
+    const half = apart(foot, hip) / 2, out = Math.sqrt(Math.max(0, bone * bone - half * half));
+    const knee = add(scale(add(hip, foot), 0.5), [bend * 0.9 * out, (side > 0 ? 0.25 : -0.25) * out, 0]);
+    const shin = sub(foot, knee), along = free ? scale(shin, 1 / Math.max(1e-5, size(shin))) : [1, 0, 0];
+    return [hip, knee, foot, add(foot, scale(along, free ? 0.04 : build.limb[3]))].map(place);
+  };
+
+  let q = add(pel, [p[C.tailF], 0, p[C.tailU]]);
+  const tail = [place(q)];
+  for (let i = 0; i < segments; i++) {
+    const t = i / (segments - 1), a = radians(lerp(p[C.tailRoot], p[C.tailTip], t)), b = radians(lerp(p[C.tailSide], p[C.tailCurl], t)), step = p[C.tailLength] * build.tailLength / segments;
+    q = add(q, [Math.cos(a) * Math.cos(b) * step, Math.sin(b) * step, Math.sin(a) * Math.cos(b) * step]);
+    tail.push(place(q));
+  }
+
+  const e = radians(p[C.earSpread]), rise = sub(build.earTip, build.earRoot);
+  return {
+    pelvis, chest, mid: place(middle), head: place(hed), headTop: place(add(hed, times(turn, [0, 0, 0.5]))),
+    headBasis: product(whole, turn), bodyBasis: [forward, left, cross(forward, left)],
+    legs: [leg('frontLeftF', che, 0, 1, -1), leg('frontRightF', che, 0, -1, -1), leg('hindLeftF', pel, -0.02, 1, 1), leg('hindRightF', pel, -0.02, -1, 1)],
+    tail,
+    ears: [1, -1].map(side => {
+      const r = build.earRoot, mirror = v => [v[0], v[1] * side, v[2]];
+      return [mirror(r), mirror([r[0] + rise[0] - 0.42 * Math.sin(e), r[1] + rise[1] + 0.30 * Math.sin(e), r[2] + rise[2] * p[C.earScale] * Math.cos(e)])];
+    }),
+  };
+}
+
+const tailRadius = (b, t) => lerp(b.tail[0], b.tail[1], Math.pow(t, b.tail[2])) + b.tail[3] * Math.sin(Math.PI * Math.pow(t, 1.4));
+
+// The viewer looks down on the cat a little.
+const ce = Math.cos(radians(22)), se = Math.sin(radians(22));
+const camera = heading => { const c = Math.cos(radians(heading)), s = Math.sin(radians(heading)); return [[c, -s * se, s * ce], [s, c * se, -c * ce], [0, ce, se]]; };
+const ground = v => [v[0], v[2] * ce - v[1] * se, v[1] * ce + v[2] * se];
+const zenith = ground([0, 0, 1]), sun = unit(ground([-0.24, 0.05, 1]));
+
+/** The numbers the shader draws a frame from. A frame is { pose, heading, pet, spinner }. `density` is pixels per cat unit, `origin` the point under the cat. */
+export function uniforms(frame, density, origin) {
+  const { pet, pose: p } = frame, { build, look } = pet, S = data.slots, s = skeleton(p, build), m = camera(frame.heading), hips = p[C.pelvisR] * build.girth, chest = p[C.chestR] * build.girth;
+  const u = new Float32Array(400);
+  const put = (slot, v, w) => { u.set(v, slot * 4); if (w !== undefined) u[slot * 4 + 3] = w; };
+  const at = (slot, v, r) => put(slot, times(m, v), r);
+  // A sphere around joints that are already in place.
+  const sphere = (from, to) => {
+    const lo = [1e3, 1e3, 1e3], hi = [-1e3, -1e3, -1e3];
+    for (let i = from; i < to; i++) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], u[i * 4 + k] - u[i * 4 + 3]); hi[k] = Math.max(hi[k], u[i * 4 + k] + u[i * 4 + 3]); }
+    const c = scale(add(lo, hi), 0.5);
+    let r = 0;
+    for (let i = from; i < to; i++) r = Math.max(r, Math.hypot(u[i * 4] - c[0], u[i * 4 + 1] - c[1], u[i * 4 + 2] - c[2]) + u[i * 4 + 3]);
+    return [...c, r];
+  };
+  put(S.view, [origin[0], origin[1], 1 / density]);
+  put(S.face, [p[C.eyes], p[C.mouth], p[C.happy], p[C.dizzy]]);
+  put(S.style, [look.outline, 0.26, frame.spinner ?? -1, p[C.ball]]);
+  put(S.up, zenith);
+  put(S.light, sun);
+  at(S.spine, s.pelvis, hips);
+  at(S.spine + 1, s.mid, (hips + chest) / 2 + (p[C.ball] > 0.5 ? 0 : build.belly[1]));
+  at(S.spine + 2, s.chest, chest);
+  s.legs.forEach((leg, i) => leg.forEach((v, j) => at(S.legs + i * 4 + j, v, build.leg[j])));
+  s.tail.forEach((v, i) => at(S.tail + i, v, tailRadius(build, i / segments)));
+  put(S.tailBound, sphere(S.tail, S.tailBound));
+  put(S.bodyBound, sphere(S.spine, S.ears));
+  at(S.head, s.head, 0.56);
+  product(m, s.headBasis).forEach((v, i) => put(S.headX + i, v));
+  product(m, s.bodyBasis).forEach((v, i) => put(S.bodyX + i, v));
+  // The ears are in the head's frame, so stand in for them with a larger head here.
+  for (let i = S.ears; i < S.tail; i++) at(i, s.head, 1.15);
+  put(S.bound, sphere(S.spine, S.head + 1));
+  s.ears.forEach(([root, tip], i) => { put(S.ears + i * 2, root, build.earShape[0]); put(S.ears + i * 2 + 1, tip, build.earShape[1]); });
+  put(S.skull, build.skull); put(S.jaw, build.jaw); put(S.jawAt, build.jawAt);
+  put(S.earShape, build.earShape); put(S.headBlend, build.headBlend); put(S.bodyBlend, build.bodyBlend);
+  const patches = patchesOf(look), { eyes } = look;
+  put(S.fur, look.fur, look.pattern === 'tabby' ? 1 : 0);
+  put(S.marks, look.marks, eyes.radius);
+  put(S.folds, look.folds, eyes.inside ? 1 : 0);
+  put(S.border, look.border, patches.length);
+  put(S.eyeRing, eyes.ring, eyes.at[0]);
+  put(S.eyeInside, eyes.inside ?? [0, 0, 0], eyes.at[1]);
+  put(S.eyeLines, eyes.lines, look.mouth);
+  patches.forEach((patch, i) => { put(S.patches + i * 3, patch.at, patch.part); put(S.patches + i * 3 + 1, patch.size); put(S.patches + i * 3 + 2, patch.color); });
+  return u;
+}
+
+/** Joints on the screen, for placing effects. */
+function landmarks(frame) {
+  const s = skeleton(frame.pose, frame.pet.build), m = camera(frame.heading), at = v => { const q = times(m, v); return [q[0], -q[1]]; };
+  return { head: at(s.head), headTop: at(s.headTop), frontLeft: at(s.legs[0][2]), frontRight: at(s.legs[1][2]) };
+}
+
+// MARK: Outline
+
+/** How far a ball reaches from its middle, `z` above the ground, in a direction that climbs by `w`. What would be below the ground is cut off. */
+const reach = (r, z, w) => z + r * w >= 0 ? r : Math.sqrt(Math.max(0, r * r - z * z) * Math.max(0, 1 - w * w)) - z * w;
+
+/** The outline of the picture, worked out from the bones: enough to tell how far a point on the screen is from it. */
+class Silhouette {
+  constructor(frame) {
+    const { pose: p, pet } = frame, { build } = pet, s = skeleton(p, build), view = camera(frame.heading), hips = p[C.pelvisR] * build.girth, chest = p[C.chestR] * build.girth;
+    const isBall = p[C.ball] > 0.5, middle = (hips + chest) / 2 + (isBall ? 0 : build.belly[1]);
+    const at = v => { const q = times(view, v); return [q[0], -q[1], isBall ? 100 : dot(q, zenith)]; };
+    const bar = (a, b, ra, rb) => { const p = at(a), q = at(b); return { ax: p[0], ay: p[1], bx: q[0], by: q[1], ra, rb, za: p[2], zb: q[2] }; };
+    this.outline = pet.look.outline;
+    this.bars = [bar(s.pelvis, s.mid, hips, middle), bar(s.mid, s.chest, middle, chest)];
+    for (const leg of s.legs) for (let i = 0; i < 3; i++) this.bars.push(bar(leg[i], leg[i + 1], build.leg[i], build.leg[i + 1]));
+    for (let i = 1; i <= segments; i++) this.bars.push(bar(s.tail[i - 1], s.tail[i], tailRadius(build, (i - 1) / segments), tailRadius(build, i / segments)));
+    const e = build.earShape, half = lerp(e[0], e[1], Math.pow(0.5, e[2]));
+    for (const [r, t] of s.ears) {
+      const root = add(s.head, times(s.headBasis, r)), tip = add(s.head, times(s.headBasis, t)), between = scale(add(root, tip), 0.5);
+      this.bars.push(bar(root, between, e[0], half), bar(between, tip, half, e[1]));
+    }
+    const egg = (offset, r) => ({ middle: at(add(s.head, times(s.headBasis, offset))), axes: s.headBasis.map((b, i) => at(scale(b, r[i]))) });
+    this.eggs = [egg([0, 0, 0], build.skull), egg(build.jawAt, build.jaw)];
+  }
+
+  /** Distance to the pale outline around the cat. Negative inside. */
+  distance(x, y) {
+    let d = Infinity;
+    for (const b of this.bars) {
+      const px = x - b.ax, py = y - b.ay, bx = b.bx - b.ax, by = b.by - b.ay, h = saturate((px * bx + py * by) / (bx * bx + by * by + 1e-6)), qx = px - bx * h, qy = py - by * h, l = Math.sqrt(qx * qx + qy * qy);
+      d = Math.min(d, l - reach(lerp(b.ra, b.rb, h), lerp(b.za, b.zb, h), -qy * ce / Math.max(l, 1e-5)));
+    }
+    for (const { middle, axes } of this.eggs) {
+      const qx = x - middle[0], qy = y - middle[1], l = Math.sqrt(qx * qx + qy * qy), k = 1 / Math.max(l, 1e-5);
+      let r = 0;
+      for (const a of axes) r += ((a[0] * qx + a[1] * qy) * k) ** 2;
+      d = Math.min(d, l - Math.sqrt(r));
+    }
+    return d - this.outline;
+  }
+
+  /** How far the picture reaches in a direction, measured from the feet. */
+  reach(nx, ny) {
+    let most = -Infinity;
+    const climb = -ny * ce;
+    for (const b of this.bars) most = Math.max(most, b.ax * nx + b.ay * ny + reach(b.ra, b.za, climb), b.bx * nx + b.by * ny + reach(b.rb, b.zb, climb));
+    for (const { middle, axes } of this.eggs) {
+      let r = 0;
+      for (const a of axes) r += (a[0] * nx + a[1] * ny) ** 2;
+      most = Math.max(most, middle[0] * nx + middle[1] * ny + Math.sqrt(r));
+    }
+    return most + this.outline;
+  }
+}
+
+// MARK: Room for the pointer
+
+const directions = 72, headings = 24, margins = [0.1, 0.4, 0.9];
+export const restHeading = 135;
+const standardBox = { x: -2.2, y: -2.75, width: 4.6, height: 3.75 };
+
+/** Comes closer until only `margin` is left between a point in direction `d` and the outline. */
+function approach(outline, d, margin, start = 5) {
+  let t = start;
+  for (let i = 0; i < 40; i++) {
+    const free = outline.distance(d[0] * t, d[1] * t) - margin;
+    if (free < 0.002 || t <= 0) break;
+    t -= free;
+  }
+  return Math.max(0, t);
+}
+
+const towards = d => degrees(Math.atan2(d[1], d[0]));
+/** The heading closest to `from` with which the pointer is still well in view. Nobody turns further than they have to. */
+const minding = (d, from, within = 35) => { const straight = towards(d); return straight + clamp(wrap(from - straight), -within, within); };
+
+/** How far the picture of someone reaches to the left, up, to the right and down from the feet, whatever they do. */
+function extent(pet) {
+  let most = [0, 0, 0, 0];
+  for (let heading = 0; heading < 360; heading += 30) {
+    const look = p => { const o = new Silhouette({ pose: p, heading, pet }); most = [o.reach(-1, 0), o.reach(0, -1), o.reach(1, 0), o.reach(0, 1)].map((x, i) => Math.max(x, most[i])); };
+    for (const clip in clips) for (let u = 0.05; u < 1; u += 0.18) look(pose(pet, clip, u));
+    for (const swat of ['left', 'both']) look(tap(pet, swat, 0.25));
+  }
+  return most;
+}
+
+/** Measures how far someone's feet have to be from the pointer to leave it in plain view, for every direction. Takes a moment, so do it in the background. */
+export function measure(pet) {
+  const outline = (clip, u, heading) => new Silhouette({ pose: pose(pet, clip, u), heading, pet }), phases = [0, 0.25, 0.5, 0.75];
+  const direction = i => [Math.cos(TAU * i / directions), Math.sin(TAU * i / directions)];
+  const ask = (outlines, d) => {
+    const row = [0, 0, 0];
+    for (const o of outlines) {
+      let t = o.reach(d[0], d[1]) + 1;
+      for (let k = 2; k >= 0; k--) { t = approach(o, d, margins[k], t); row[k] = Math.max(row[k], t); }
+    }
+    return row;
+  };
+  const smooth = t => t.map((row, i) => row.map((x, k) => (t[(i + t.length - 1) % t.length][k] + 2 * x + t[(i + 1) % t.length][k]) / 4));
+  const every = f => Array.from({ length: directions }, (_, i) => f(direction(i)));
+  const standing = [];
+  for (let h = 0; h < headings; h++) {
+    const outlines = phases.flatMap(u => ['idle', 'walk'].map(clip => outline(clip, u, h * 360 / headings)));
+    standing.push(...smooth(smooth(every(d => ask(outlines, d)))).flat());
+  }
+  const running = smooth(smooth(every(d => ask(phases.flatMap(u => [outline('run', u, towards(d)), outline('run', u + 0.125, towards(d))]), d)))).flat();
+  const poses = ['idle', 'sit', 'sleep'].flatMap(clip => phases.map(u => outline(clip, u, restHeading)));
+  return { standing, running, height: Math.max(...poses.map(o => o.reach(0, -1))), back: Math.max(...poses.map(o => o.reach(1, 0))), extent: extent(pet) };
+}
+
+class Berth {
+  constructor(table) {
+    Object.assign(this, table);
+    // As much larger than the cat's as the character sticks out further than the cat does.
+    const more = table.extent.map((x, i) => Math.max(0, x - data.berth.extent[i])), right = Math.max(more[2], more[1] * 0.4), b = standardBox;
+    this.box = { x: b.x - more[0], y: b.y - more[1], width: b.width + more[0] + right, height: b.height + more[1] + more[3] };
+  }
+
+  /** Between the feet and a pointer in direction `d`, for someone who looks in some direction. `stride` is 1 when running. */
+  distance(d, heading, margin, stride) {
+    const split = (turn, n) => { const at = fract(turn) * n, i = Math.floor(at) % n; return [i, (i + 1) % n, at - Math.floor(at)]; };
+    const [i, j, t] = split(Math.atan2(d[1], d[0]) / TAU, directions), [a, b, s] = split(heading / 360, headings), { standing, running } = this;
+    const at = (table, row, k) => lerp(table[(row * directions + i) * 3 + k], table[(row * directions + j) * 3 + k], t);
+    const wanted = k => lerp(lerp(at(standing, a, k), at(standing, b, k), s), at(running, 0, k), stride);
+    return margin < margins[1] ? lerp(wanted(0), wanted(1), (margin - margins[0]) / (margins[1] - margins[0])) : lerp(wanted(1), wanted(2), (margin - margins[1]) / (margins[2] - margins[1]));
+  }
+}
+
+// MARK: Where the cat stands
+
+/** The outline someone waits with. While they sit or lie down, it is something between two poses. */
+class Stance {
+  constructor(from, to, t) { this.from = from; this.to = to; this.t = t; }
+  room(d, margin) {
+    const n = unit(d), first = approach(this.from, n, margin);
+    return this.to ? lerp(first, approach(this.to, n, margin), this.t) : first;
+  }
+  /** The same, but the point does not get into a notch, such as the one between the head and the tail. */
+  wideRoom(d, margin) {
+    const c = 0.94, s = 0.34, left = [c * d[0] + s * d[1], c * d[1] - s * d[0]], right = [c * d[0] - s * d[1], c * d[1] + s * d[0]];
+    return Math.max(this.room(d, margin), c * Math.min(this.room(left, margin), this.room(right, margin)));
+  }
+  reach(x, y) { return Math.max(this.from.reach(x, y), this.to?.reach(x, y) ?? 0); }
+}
+
+const bearing = 4, delay = 0.05, takeOff = 0.15, strollSpeed = 3.2;
+
+/** The nearest place where the whole cat is on the screen. */
+function inside(now, p, stance, height = 0) {
+  if (!now.yard) return p;
+  const { min, max } = now.yard, left = [stance.reach(-1, 0), Math.max(height, stance.reach(0, -1))], right = [stance.reach(1, 0), stance.reach(0, 1) - 0.05];
+  return p.map((x, i) => { const lo = (min[i] - now.pointer[i]) / now.scale + left[i], hi = (max[i] - now.pointer[i]) / now.scale - right[i]; return clamp(x, lo, Math.max(lo, hi)); });
+}
+
+/** Where the cat stands: behind the pointer while that moves, where it arrived when that stops, and beside it after a quiet moment. Never on it, and always on the screen. */
+class Chase {
+  constructor(berth, now) {
+    this.side = 1; this.isRoofLow = false; this.orbit = 0; this.pull = 0; this.wasGoing = true;
+    this.home = [0, 0]; this.spot = [0, 0];
+    this.findHome(berth, now);
+    this.spot = this.home;
+  }
+  get settled() { return 1 - Math.min(1, apart(this.spot, this.home)); }
+  get homeHeading() { return this.side > 0 ? restHeading : 180 - restHeading; }
+  stay(p) { this.spot = p; this.orbit = 0; this.pull = 0; this.wasGoing = false; }
+  at(a) { return [Math.cos(radians(a)) * this.side, -Math.sin(radians(a))]; }
+
+  findHome(berth, now) {
+    let there = now.stance(this.homeHeading);
+    const back = a => scale(this.at(a), -1), width = (there.room(back(bearing), now.margin) + berth.back) * now.scale;
+    const hasRoom = side => !now.yard || (side > 0 ? now.pointer[0] + width <= now.yard.max[0] : now.pointer[0] - width >= now.yard.min[0]), before = this.side;
+    if (!now.goesHome || !this.wasGoing) this.side = this.spot[0] >= -0.35 ? 1 : -1;
+    if (!hasRoom(this.side) && hasRoom(-this.side)) this.side = -this.side;
+    if (this.side !== before) there = now.stance(this.homeHeading);
+
+    const place = a => scale(this.at(a), there.room(back(a), now.margin));
+    if (!now.yard) { this.home = place(bearing); return; }
+    const top = (now.yard.min[1] - now.pointer[1]) / now.scale + berth.height;
+    this.isRoofLow = top > -0.6 - (this.isRoofLow ? 0.3 : 0);
+    let a = bearing;
+    if (place(a)[1] < top) {
+      let low = -90;
+      for (let i = 0; i < 12; i++) { const middle = (a + low) / 2; if (place(middle)[1] < top) a = middle; else low = middle; }
+      a = low;
+    }
+    this.home = inside(now, place(a), there, berth.height);
+  }
+
+  step(dt, moved, berth, now) {
+    this.spot = sub(this.spot, moved);
+    if (size(this.spot) < 0.01) this.spot = [0, -0.01];
+    this.findHome(berth, now);
+    this.wasGoing = now.goesHome;
+
+    const here = now.stance(now.heading), isSlow = 1 - ramp(70, 300, now.pace), walks = this.orbit / strollSpeed;
+    const room = d => {
+      const back = scale(d, -1), busy = isSlow < 1 || walks > 0 ? berth.distance(back, now.heading, now.margin, now.stride) : 0;
+      if (!(isSlow > 0)) return busy;
+      const calm = here.wideRoom(back, now.margin);
+      return lerp(busy, walks > 0 ? lerp(calm, Math.max(calm, busy), walks) : calm, isSlow);
+    };
+    const quick = 10 * dt, step = size(moved), far = size(this.spot), isAtHome = now.goesHome ? 1 - ramp(0.05, 0.4, apart(this.spot, this.home)) : 0;
+    const enough = lerp(room(this.spot), size(this.home), isAtHome), extra = Math.max(0.012 * now.pace, delay * now.pace - enough * now.scale);
+    const wanted = enough + extra / now.scale, isBehind = far > wanted;
+    this.pull = clamp(this.pull + (far > wanted + 0.005 ? dt : -dt) / takeOff, 0, 1);
+    if (isBehind) {
+      const missing = far - wanted, sprint = missing * settle(dt, 12 * ease(now.eagerness)), arrives = missing * settle(dt, 25);
+      const closer = far - step * ease(this.pull) - Math.max(Math.min(quick, arrives), sprint);
+      this.spot = scale(this.spot, Math.max(wanted, closer) / far);
+    } else if (far < enough && isAtHome < 1 && isSlow > 0) {
+      const open = s => size(s) / room(s), { spot } = this;
+      const slope = [(open(add(spot, [0.02, 0])) - open(sub(spot, [0.02, 0]))) / 0.04, (open(add(spot, [0, 0.02])) - open(sub(spot, [0, 0.02]))) / 0.04 - 0.25], steep = Math.max(size(slope), 0.05);
+      const missing = Math.max(0, 1 - open(spot)) / steep;
+      this.spot = add(spot, scale(slope, Math.min(quick, missing * settle(dt, 60 * isSlow)) / steep));
+    }
+    if (now.goesHome) this.stroll(dt, berth, now); else this.orbit = 0;
+    this.spot = inside(now, this.spot, here);
+  }
+
+  /** Walks around the pointer to the usual place, without hurry. */
+  stroll(dt, berth, now) {
+    const angleOf = p => degrees(Math.atan2(-p[1], p[0] * this.side)), goal = angleOf(this.home), far = size(this.spot);
+    const room = d => { const back = scale(d, -1); return berth.distance(back, minding(back, this.homeHeading), now.margin, 0); };
+    let angle = angleOf(this.spot);
+    if (this.isRoofLow) { if (angle > 100) angle -= 360; } else if (angle < -130) angle += 360;
+    const parts = 24, part = (angle - goal) / parts, place = a => { const d = this.at(a); return scale(d, room(d)); };
+    let way = 0, first = 0, last = place(angle);
+    for (let i = 1; i <= parts; i++) { const p = place(angle - part * i); way += apart(p, last); if (i === 1) first = way; last = p; }
+    const walk = new Spring(way, -this.orbit);
+    walk.step(0, 5, dt);
+    this.orbit = clamp(-walk.v, 0, Math.min(strollSpeed, this.orbit + 9 * dt));
+    if (first > 1e-4) angle -= part * Math.min(parts, this.orbit * dt / first);
+    this.spot = scale(this.at(angle), far);
+    const isBeside = 1 - ramp(8, 40, Math.abs(angle - goal));
+    this.spot = mixed(this.spot, this.home, settle(dt, 7 * isBeside));
+  }
+}
+
+// MARK: The cat
+
+const standardScale = 40.5, gap = 6, lingers = 1.1, sitsAfter = 3, liesDownAfter = 5.2;
+export const dotRadius = 5.1;
+const overlays = (() => {
+  const face = ['headYaw', 'headPitch', 'headRoll', 'eyes', 'mouth', 'earSpread'], left = ['frontLeftF', 'frontLeftL', 'frontLeftU'], right = ['frontRightF', 'frontRightL', 'frontRightU'];
+  const weights = names => { const w = data.channels.map(() => 0); names.forEach(n => { w[C[n]] = 1; }); w[C.headF] = w[C.headU] = 0.5; return w; };
+  return { meow: weights(face), left: weights([...face, ...left]), right: weights([...face, ...right]), both: weights([...face, ...left, ...right]) };
+})();
+
+/** The cat that is after the pointer. Tell it what happened, step it once per frame, then ask it for a picture. Positions are in points. */
+export class Cat {
+  size = 1; shrink = 1; pointerWidth = dotRadius; yard = null; naps = true; calm = false;
+  isLoading = false; isDragging = false;
+  #pet; #berth;
+
+  constructor(at, pet = pets[0]) {
+    this.#pet = pet; this.#berth = new Berth(data.berth);
+    this.pointer = at; this.body = new Spring2(at); this.facing = new Spring(restHeading); this.zoom = new Spring(1); this.leap = new Spring2();
+    this.waits = { from: 'idle', to: 'idle', t: 1 }; this.stretch = 0; this.stride = 0; this.gait = 1; this.clock = 0; this.woke = -10; this.rolling = 0; this.takes = 0; this.loadingUntil = 0;
+    this.base = 'idle'; this.baseTime = 0; this.action = null; this.actionTime = 0; this.cues = []; this.composed = '';
+    this.shown = pose(pet, 'idle', 0); this.fade = this.shown.map(() => 0); this.fadeAge = 1; this.pressedAt = at;
+    this.jump(at);
+  }
+
+  get pet() { return this.#pet; }
+  /** `table` comes from `measure`, for a cat of another shape. */
+  dress(pet, table) { this.#pet = pet; if (table) this.#berth = new Berth(table); }
+
+  get scale() { return standardScale * this.zoom.x; }
+  get position() { return add(this.body.position, scale(this.leap.position, this.scale)); }
+  get heading() { return this.facing.x; }
+  get clip() { return this.action ?? this.base; }
+  get progress() { return this.action ? this.actionTime : this.baseTime; }
+  get isBusy() { return this.action === 'spin' || this.action === 'purr'; }
+  get isAsleep() { return this.base === 'sleep' && !this.action; }
+  get box() { return this.#berth.box; }
+  get wantedRoom() { return this.pointerWidth + gap * Math.sqrt(this.size); }
+  get situation() {
+    const { waits } = this, pet = this.#pet;
+    return {
+      pointer: this.pointer, scale: this.scale, margin: this.room / this.scale, pace: this.pace, heading: this.facing.x, stride: this.stride, eagerness: this.eagerness, goesHome: this.goesHome, yard: this.yard,
+      stance: heading => { const outline = clip => new Silhouette({ pose: pose(pet, clip, 0.25), heading, pet }); return waits.t === 1 ? new Stance(outline(waits.to), null, 1) : new Stance(outline(waits.from), outline(waits.to), waits.t); },
+    };
+  }
+
+  /** Events: press (paw), release, scroll, volume, shake (hard), loading (on), perform (clip). */
+  handle(event, detail) {
+    if (event !== 'perform') this.rest = 0;
+    switch (event) {
+      case 'press':
+        this.quiet = 0; this.held = true; this.pressedAt = this.pointer;
+        if (this.action in swats && this.actionTime < 0.3) return;
+        this.start(detail ?? 'left');
+        break;
+      case 'release': this.quiet = 0; this.held = false; this.isDragging = false; break;
+      case 'scroll':
+        if (this.calm) return;
+        this.rolling = this.clock + 0.12;
+        if (this.action !== 'roll') this.start('roll');
+        break;
+      case 'volume': if (!(this.action === 'meow' && this.actionTime < 0.7)) this.start('meow'); break;
+      case 'shake': this.start(this.calm ? 'meow' : detail ? 'spin' : 'purr'); break;
+      case 'loading':
+        this.isLoadingWanted = detail;
+        if (detail && !this.isLoading) { this.isLoading = true; this.loadingUntil = this.clock + 1.2; }
+        break;
+      case 'perform':
+        this.rest = 0;
+        if (detail === 'sit') this.rest = sitsAfter;
+        else if (detail === 'lieDown' || detail === 'sleep') this.rest = liesDownAfter;
+        else if (detail === 'idle' || detail === 'walk' || detail === 'run') { this.action = null; this.takes++; }
+        else { if (detail === 'roll') this.rolling = this.clock + 1; this.start(detail); }
+    }
+  }
+
+  start(clip, time = 0) {
+    if (this.isBusy && clip !== 'spin') return;
+    this.action = clip; this.actionTime = time; this.takes++;
+    if (clip === 'meow' || clip === 'purr') this.cues.push(clip);
+  }
+
+  /** Sounds to play since the last call. */
+  takeCues() { const { cues } = this; this.cues = []; return cues; }
+
+  /** Puts the cat next to the pointer at once, for when it appears. */
+  jump(p) {
+    this.pointer = p; this.anchor = p; this.camp = p; this.base = 'idle'; this.zoom.snap(this.size * this.shrink);
+    this.pace = 0; this.lead = [0, 0]; this.still = 1; this.quiet = 0; this.goesHome = true; this.rest = 0; this.eagerness = 1; this.stride = 0;
+    this.leap.snap([0, 0]); this.stretch = 0; this.facing.snap(restHeading); this.waits = { from: 'idle', to: 'idle', t: 1 }; this.room = this.wantedRoom;
+    this.chase = new Chase(this.#berth, this.situation);
+    this.body.snap(add(p, scale(this.chase.home, this.scale)));
+    this.facing.snap(this.chase.homeHeading);
+    this.action = null; this.takes++; this.isMoving = false; this.isRunning = false; this.held = false; this.isDragging = false; this.isLoading = false; this.isLoadingWanted = false;
+  }
+
+  step(elapsed, p) {
+    const dt = clamp(elapsed, 0, 0.1);
+    if (!(dt > 0)) return;
+    this.clock += dt;
+    const moved = sub(p, this.pointer);
+    this.pointer = p;
+    this.pace += (size(moved) / dt - this.pace) * settle(dt, 16);
+    if (apart(p, this.anchor) > 0.8) {
+      if (this.isAsleep || this.base === 'lieDown') this.woke = this.clock;
+      this.anchor = p; this.still = 0; this.rest = 0;
+    } else { this.still += dt; this.rest += dt; }
+    if (this.held && apart(p, this.pressedAt) > 8) this.isDragging = true;
+    if (this.held) this.rest = 0;
+    if (this.held || this.action === 'wake') this.quiet = 0;
+    if (this.goesHome) {
+      this.camp = mixed(this.camp, p, settle(dt, 2));
+      if (apart(p, this.camp) > 14) { this.goesHome = false; this.quiet = 0; this.camp = p; }
+    } else {
+      if (apart(p, this.camp) > 4) { this.camp = p; this.quiet = 0; } else this.quiet += dt;
+      if (this.quiet >= lingers) { this.goesHome = true; this.camp = p; }
+    }
+    if (this.isLoading && !this.isLoadingWanted && this.clock > this.loadingUntil) { this.isLoading = false; this.rest = 0; }
+    this.zoom.step(this.size * this.shrink, 14, dt);
+    this.follow(dt, moved);
+    this.pounce(dt);
+    this.advance(dt);
+    this.choose();
+    this.compose(dt);
+  }
+
+  /** The gap to the pointer is the same in every pose and to every shape, so the cat shuffles a little when one of them changes. */
+  shuffle(dt) {
+    this.room += (this.wantedRoom - this.room) * settle(dt, 7);
+    const { waits } = this, isStretching = this.action === 'wake' && this.actionTime < 0.66;
+    const now = isStretching ? 'stretch' : { sit: 'sit', loading: 'sit', lieDown: 'sleep', sleep: 'sleep' }[this.base] ?? 'idle';
+    if (now !== waits.to) this.waits = { from: waits.t > 0.5 ? waits.to : waits.from, to: now, t: 0 };
+    this.waits.t = this.isMoving ? 1 : Math.min(1, this.waits.t + dt / (isStretching ? 0.7 : 0.4));
+  }
+
+  follow(dt, moved) {
+    const { body, chase, pointer } = this;
+    if (this.isBusy) {
+      body.stop();
+      chase.stay(scale(sub(body.position, pointer), 1 / this.scale));
+      this.lead = [0, 0]; this.eagerness = 0; this.isMoving = false; this.goesHome = false;
+      this.turn(restHeading, 6, dt);
+      return;
+    }
+    this.eagerness = Math.min(1, this.eagerness + dt / 0.6);
+    this.shuffle(dt);
+    const omega = lerp(10, 45, ease(this.eagerness)), before = scale(chase.spot, this.scale);
+    chase.step(dt, scale(moved, 1 / this.scale), this.#berth, this.situation);
+    let goes = sub(add(moved, scale(chase.spot, this.scale)), before);
+    const limit = size(moved), fast = size(goes);
+    if (fast > limit) goes = scale(goes, limit / fast);
+    this.lead = mixed(this.lead, scale(goes, 2 / omega / dt), settle(dt, 20));
+    body.step(add(add(pointer, scale(chase.spot, this.scale)), this.lead), omega, dt);
+
+    const v = body.velocity, speed = size(v) / this.size;
+    this.isMoving = speed > (this.isMoving ? 14 : 34);
+    this.isRunning = this.isMoving && speed > (this.isRunning ? 340 : 430);
+    this.stride += ((this.isRunning ? 1 : 0) - this.stride) * settle(dt, 14);
+    this.gait += (ramp(0, 90, speed) - this.gait) * settle(dt, 18);
+    const ahead = sub(pointer, body.position);
+    if (this.goesHome) {
+      const way = minding(ahead, chase.homeHeading), arrives = ramp(0, 0.7, chase.settled);
+      this.turn(way + wrap(chase.homeHeading - way) * arrives, lerp(6, 9, arrives), dt);
+    } else if (speed > 90 && dot(v, ahead) > 0) this.turn(towards(v), 17, dt);
+    else this.turn(minding(ahead, this.facing.x), 13, dt);
+  }
+
+  /** Jumps at the pointer to swat at it, from wherever it is and whichever way it looks, and back. */
+  pounce(dt) {
+    let goal = null;
+    if (this.action in swats && !this.goesHome) {
+      if (this.actionTime < 0.62) {
+        const { low, high } = reachOf(this.#pet, this.action), view = camera(this.facing.x), from = times(view, low), to = times(view, high), aim = scale(sub(this.pointer, this.body.position), 1 / this.scale);
+        const wanted = clamp((-aim[1] - from[1]) / Math.max(0.1, to[1] - from[1]), 0, 1);
+        this.stretch = this.actionTime * clips[this.action].duration < 0.02 ? wanted : this.stretch + (wanted - this.stretch) * settle(dt, 25);
+        const paw = mixed(from, to, this.stretch);
+        goal = [aim[0] - paw[0], aim[1] + paw[1]];
+        const far = size(goal);
+        if (far > 2.8) goal = scale(goal, 2.8 / far);
+      }
+    } else this.stretch = 0;
+    this.leap.step(goal ?? [0, 0], goal ? 40 : 13, dt);
+    if (!goal && size(this.leap.position) < 0.002 && size(this.leap.velocity) < 0.02) this.leap.snap([0, 0]);
+  }
+
+  /** Turns the short way round. For an about-turn it goes past the viewer, not past its tail. */
+  turn(target, omega, dt) {
+    const f = this.facing;
+    let d = wrap(target - f.x);
+    if (Math.abs(d) > 150 && Math.abs(f.v) < 200) {
+      const other = d - (d > 0 ? 360 : -360);
+      if (Math.abs(wrap(f.x + other / 2 - 90)) < Math.abs(wrap(f.x + d / 2 - 90))) d = other;
+    }
+    f.step(f.x + d, omega, dt);
+    f.x = wrap(f.x);
+  }
+
+  advance(dt) {
+    if (this.action) {
+      this.actionTime += dt / clips[this.action].duration;
+      if (this.actionTime >= 1) { if (this.action === 'roll' && this.clock < this.rolling) this.actionTime = fract(this.actionTime); else { this.action = null; this.takes++; } }
+    }
+    const { base } = this;
+    if (base === 'walk' || base === 'run') {
+      const rate = size(this.body.velocity) / ((base === 'run' ? 3.0 : 0.95) * this.scale);
+      this.baseTime = fract(this.baseTime + dt * (base === 'run' ? clamp(rate, 2.2, 3.3) : clamp(rate, 1.0, 2.3)));
+    } else {
+      this.baseTime += dt / clips[base].duration;
+      if (this.baseTime >= 1) this.baseTime = clips[base].loops || base === 'stretch' ? fract(this.baseTime) : 1;
+    }
+  }
+
+  /** Decides what the cat does when it is not in the middle of something. */
+  choose() {
+    const { base, rest } = this;
+    let next;
+    if (this.isMoving) next = this.isRunning ? 'run' : 'walk';
+    else if (this.isLoading) next = 'loading';
+    else if (this.isDragging) next = 'stretch';
+    else if (rest < sitsAfter) {
+      next = 'idle';
+      if (this.clock - this.woke < 1.6 && this.still > 0.12 && !this.action) { this.woke = -10; this.start('wake', 0.30); }
+    } else if (rest < liesDownAfter || !this.naps) next = 'sit';
+    else next = base === 'sleep' || (base === 'lieDown' && this.baseTime >= 1) ? 'sleep' : 'lieDown';
+    if (this.action === 'wake' && this.still < 0.1) { this.action = null; this.takes++; }
+    if (next !== base) {
+      if (!(this.isMoving && (base === 'walk' || base === 'run'))) this.baseTime = next === 'lieDown' ? 0.40 : 0;
+      this.base = next;
+    }
+  }
+
+  /** Works out the pose. Whenever the cat changes what it does, the difference to the last pose fades away over a few frames, so nothing ever jumps. */
+  compose(dt) {
+    const pet = this.#pet, { base, action } = this, whole = [C.happy, C.dizzy, C.ball];
+    let target = pose(pet, base, this.baseTime);
+    if (base === 'walk' && this.gait < 1) target = mixed(pose(pet, 'idle', 0), target, lerp(0.25, 1, this.gait));
+    if (action) {
+      const plain = pose(pet, action, this.actionTime), top = this.stretch > 0 ? mixed(plain, tap(pet, action, this.actionTime), this.stretch) : plain, weights = this.isMoving && overlays[action];
+      if (weights) { target = target.map((x, i) => x + (top[i] - x) * weights[i]); for (const c of whole) target[c] = top[c]; } else target = top;
+    }
+    const composed = `${base} ${this.takes} ${this.isMoving}`;
+    if (composed !== this.composed) {
+      this.composed = composed;
+      this.fade = sub(this.shown, target);
+      for (const c of [C.yaw, C.pitch, C.roll]) this.fade[c] = wrap(this.fade[c]);
+      for (const c of whole) this.fade[c] = 0;
+      this.fadeAge = 0;
+    }
+    this.fadeAge += dt;
+    this.fade = scale(this.fade, Math.exp(-dt * 17));
+    this.shown = add(target, this.fade);
+    this.shown[C.shiftU] += Math.min(0.55, 0.045 * size(this.leap.velocity));
+  }
+
+  get frame() { return { pose: this.shown, heading: this.facing.x, pet: this.#pet, spinner: this.isLoading ? fract(Math.floor(this.clock * 10) / 8) : null }; }
+}
+
+/** Recognizes the pointer being shaken from side to side. */
+export class ShakeDetector {
+  track = []; quietUntil = -Infinity;
+  moved([x, y], time) {
+    this.track.push({ time, x, y });
+    this.track = this.track.filter(p => time - p.time <= 0.8);
+    const { track } = this;
+    if (!(time > this.quietUntil && track.length >= 8)) return null;
+    let turns = 0, direction = 0, extreme = track[0].x, across = 0, along = 0, since = track[0].time;
+    for (let i = 1; i < track.length; i++) {
+      const a = track[i - 1], b = track[i], dx = b.x - a.x;
+      if (dx) {
+        const s = Math.sign(dx);
+        if (s !== direction) {
+          if (Math.abs(a.x - extreme) > 14 && ++turns === 1) { across = along = 0; since = a.time; }
+          extreme = a.x; direction = s;
+        }
+      }
+      across += Math.abs(dx); along += Math.abs(b.y - a.y);
+    }
+    if (!(turns >= 4 && across > along * 1.5)) return null;
+    this.track = []; this.quietUntil = time + 0.7;
+    return across / Math.max(0.12, time - since) > 1750 ? 'hard' : 'gentle';
+  }
+}
+
+// MARK: Looks
+
+export const pets = data.pets, ranges = data.ranges;
+export const brightness = c => dot(c, [0.2126, 0.7152, 0.0722]);
+const isDark = c => brightness(c) < 0.22;
+const shade = (c, strength) => isDark(c) ? c.map(x => x + (1 - x) * strength) : scale(c, 1 - 1.4 * strength);
+
+/** A character with someone's changes: { fur, eyes, border, marks, pattern } and the sizes { eyeSize, ears, tail, body, outline }. */
+export function dressed(pet, taste) {
+  const look = structuredClone(pet.look), build = structuredClone(pet.build);
+  if (taste.pattern) look.pattern = taste.pattern;
+  if (taste.fur) { look.fur = taste.fur; look.folds = shade(taste.fur, 0.25); look.eyes.inside = isDark(taste.fur) ? null : [0.03, 0.03, 0.03]; }
+  if (taste.marks) look.marks = taste.marks;
+  else if (taste.fur || (taste.pattern && taste.pattern !== pet.look.pattern)) look.marks = look.pattern === 'socks' ? (brightness(look.fur) > 0.8 ? [0.30, 0.24, 0.21] : [0.965, 0.955, 0.93]) : shade(look.fur, 0.18);
+  if (taste.eyes) look.eyes.ring = taste.eyes;
+  if (taste.eyes || taste.fur) { const { ring } = look.eyes; look.eyes.lines = Math.abs(brightness(ring) - brightness(look.fur)) > 0.3 ? ring : isDark(look.fur) ? [0.95, 0.92, 0.85] : [0.10, 0.06, 0.04]; }
+  if (taste.border) look.border = taste.border;
+  look.outline *= taste.outline ?? 1;
+  look.eyes.radius *= taste.eyeSize ?? 1;
+  const ears = taste.ears ?? 1;
+  build.earTip = add(build.earRoot, scale(sub(build.earTip, build.earRoot), ears));
+  build.earShape[0] *= 1 + (ears - 1) * 0.3;
+  build.tailLength *= taste.tail ?? 1;
+  build.girth *= taste.body ?? 1;
+  return { ...pet, look, build };
+}
+
+function patchesOf(look) {
+  if (look.pattern !== 'socks') return look.patches;
+  const color = look.marks, bib = (at, size) => ({ part: 1, at, size, color }), from = (part, start) => ({ part, at: [start, 0, 0], size: [1, 1, 1], color });
+  return [from(2, 0.42), from(3, 0.84), bib([0.60, 0, -0.16], [0.30, 0.25, 0.34]), bib([0.36, 0, -0.34], [0.46, 0.25, 0.34]), ...look.patches];
+}
+
+// MARK: Drawing the cat
+
+/** Draws the cat into a canvas with the shader of the app. */
+export class Painter {
+  constructor(canvas) {
+    this.canvas = canvas;
+    const gl = this.gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
+    if (!gl) throw new Error('WebGL 2 is not available');
+    const compile = (type, source) => { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); return s; };
+    const program = this.program = gl.createProgram();
+    this.shaders = [compile(gl.VERTEX_SHADER, '#version 300 es\nvoid main() { gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0, 0.0, 1.0); }'), compile(gl.FRAGMENT_SHADER, data.shader)];
+    this.shaders.forEach(s => gl.attachShader(program, s));
+    gl.linkProgram(program);
+    this.parallel = gl.getExtension('KHR_parallel_shader_compile');
+  }
+
+  /** Browsers prepare the shader in the background. Asking for anything else would make the page wait for it. */
+  async ready() {
+    const { gl, program, parallel } = this;
+    while (parallel && !gl.isContextLost() && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) await new Promise(r => setTimeout(r, 15));
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(this.shaders.map(s => gl.getShaderInfoLog(s)).join('\n') + gl.getProgramInfoLog(program));
+    gl.useProgram(program);
+    gl.bindVertexArray(gl.createVertexArray());
+    this.numbers = gl.getUniformLocation(program, 'U'); this.height = gl.getUniformLocation(program, 'height');
+    return this;
+  }
+
+  /** `density` is pixels per cat unit, `origin` the point under the cat in pixels from the top left, `area` the part to draw as [x, y, width, height]. */
+  draw(frame, density, origin, area) {
+    const { gl, canvas } = this, { width, height } = canvas;
+    gl.disable(gl.SCISSOR_TEST);
+    gl.viewport(0, 0, width, height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    if (area) { gl.enable(gl.SCISSOR_TEST); gl.scissor(area[0], height - area[1] - area[3], area[2], area[3]); }
+    gl.uniform4fv(this.numbers, uniforms(frame, density, origin));
+    gl.uniform1f(this.height, height);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+}
+
+// MARK: Drawing around it
+
+const paper = 'rgb(246,246,242)', ink = 'rgb(11,11,11)', amber = 'rgb(230,182,60)';
+const strike = u => { const t = (u - 0.41) / 0.27; return t > 0 && t < 1 ? t : null; };
+
+/** The box that one animation's marks stay inside, in cat units from the feet: [x, y, width, height]. */
+export const effectBounds = clip => ({ sleep: [-0.7, -2.4, 2.6, 2.0], wake: [-0.7, -2.4, 2.6, 2.0], left: [-2.1, -0.9, 4.2, 2.0], right: [-2.1, -0.9, 4.2, 2.0], both: [-2.1, -0.9, 4.2, 2.0], spin: [-2.1, -2.8, 4.2, 2.6], purr: [-2.0, -3.1, 4.0, 2.7] })[clip] ?? [-3.0, -4.1, 6.0, 4.1];
+
+export function hasEffect(clip, u) {
+  if (clip === 'meow' || clip === 'purr' || clip === 'sleep') return true;
+  if (clip === 'wake') return u < 0.10;
+  if (clip in swats) return strike(u) !== null;
+  return clip === 'spin' && u > 0.56 && u < 0.97;
+}
+
+/** Speech bubble, hearts, Zzz, scratch lines, stars and wobble lines, in cat units around the feet. `area` is what can be seen: [left, top, right, bottom]. */
+export function drawEffects(c, clip, u, frame, { area = [-1e3, -1e3, 1e3, 1e3], still = false } = {}) {
+  if (!hasEffect(clip, u)) return;
+  const at = landmarks(frame);
+  c.save();
+  c.lineCap = c.lineJoin = 'round';
+  if (clip === 'meow') bubble(c, frame.pet.word, u, at, area);
+  else if (clip === 'purr') { wobble(c, u, at); if (!still) hearts(c, u, at); }
+  else if (clip === 'sleep') snore(c, u, 1, at);
+  else if (clip === 'wake') snore(c, 0.3, saturate((0.10 - u) / 0.05), at);
+  else if (clip === 'spin') stars(c, u, at);
+  else scratch(c, u, clip === 'left' ? at.frontLeft : clip === 'right' ? at.frontRight : scale(add(at.frontLeft, at.frontRight), 0.5), frame.heading);
+  c.restore();
+}
+
+const line = (c, path, width, color) => { c.lineWidth = width; c.strokeStyle = color; c.stroke(path); };
+const area = (c, path, color) => { c.fillStyle = color; c.fill(path); };
+
+function through(points, close) { const p = new Path2D(); points.forEach(([x, y], i) => i ? p.lineTo(x, y) : p.moveTo(x, y)); if (close) p.closePath(); return p; }
+
+/** Writes a word with the brush of the speech bubble, centered on the origin. */
+export function write(c, word, height, width, color) {
+  const glyphs = [...word].map(l => data.letters[l]).filter(Boolean), jitter = [0, 0.03, -0.02, 0.02, -0.05];
+  let x = -glyphs.reduce((sum, g) => sum + g[0], 0) * height / 2;
+  glyphs.forEach(([advance, strokes], i) => {
+    for (const points of strokes) line(c, through(points.map(([px, py]) => [x + px * height, -height / 2 + (py + jitter[i % 5]) * height])), width, color);
+    x += advance * height;
+  });
+}
+
+function bubble(c, word, u, at, [left, top, right]) {
+  const beat = 0.84 + 0.20 * (0.5 + 0.5 * wave(u * 2.2 - 0.05)) ** 2, s = (0.72 + 0.28 * Math.min(1, u / 0.14) + 0.03 * wave(u * 3)) * beat;
+  let x = Math.min(Math.max(at.headTop[0] - 0.76, left + 1.12), right - 1.12), y = at.headTop[1] - 0.92;
+  const dropped = y < top + 0.5;
+  if (dropped) { y = top + 0.5; x = at.head[0] < left + 2.9 ? at.head[0] + 1.75 : at.head[0] - 1.75; }
+  c.globalAlpha = saturate(Math.min(u / 0.10, (0.98 - u) / 0.10));
+  c.translate(x, y); c.scale(s, s);
+  const p = new Path2D('M-.52 .33C-.98 .28-1.03-.03-.93-.17C-.76-.44 .28-.47 .72-.29C1.10-.12 1.06 .19 .66 .30C.36 .41-.20 .42-.52 .33Z');
+  line(c, p, 0.17, paper); area(c, p, 'white'); line(c, p, 0.055, ink); line(c, new Path2D('M-.68-.275Q-.52-.345-.36-.375'), 0.034, ink);
+  if (!dropped) for (const [cx, cy, rx, ry] of [[0.31, 0.50, 0.115, 0.088], [0.45, 0.685, 0.062, 0.055]]) { const o = new Path2D(); o.ellipse(cx, cy, rx, ry, 0, 0, TAU); line(c, o, 0.15, paper); area(c, o, 'white'); line(c, o, 0.042, ink); }
+  c.rotate(-0.015); c.translate(0, -0.02);
+  const wide = [...word].reduce((sum, l) => sum + (data.letters[l]?.[0] ?? 0), 0);
+  write(c, word, Math.min(0.35, 1.575 / Math.max(wide, 0.1)), 0.076, ink);
+}
+
+function wobble(c, u, at) {
+  const fade = saturate(Math.min(u / 0.08, (1 - u) / 0.08));
+  for (const side of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const x = side * (1.03 + i * 0.11) + 0.015 * wave(u * 20 + i * 0.3) + at.head[0] * 0.3, h = [0.25, 0.28, 0.30][i], p = new Path2D();
+    p.moveTo(x, -0.93 - h); p.quadraticCurveTo(x + side * 0.09, -0.93, x, -0.93 + h);
+    c.globalAlpha = fade * [0.85, 0.75, 0.28][i];
+    line(c, p, 0.04, 'rgb(141,141,139)');
+  }
+}
+
+function hearts(c, u, at) {
+  const heart = new Path2D('M0 .95C-.35 .55-1 .15-1-.38C-1-.95-.25-1.05 0-.45C.25-1.05 1-.95 1-.38C1 .15 .35 .55 0 .95Z');
+  for (let i = 0; i < 4; i++) {
+    const t = fract(u * 2 + i / 4), side = i % 2 ? 1 : -1;
+    if (u * 2 + i / 4 < 1 && i > 0 && u < 0.12) continue;
+    const s = (0.095 + 0.03 * ((i * 7) % 3)) * Math.min(1, t * 5);
+    c.save();
+    c.globalAlpha = saturate(Math.min((1 - t) * 2.2, (1 - u) * 12));
+    c.translate(side * (0.55 + (0.16 * i) % 0.5) + 0.08 * wave(t * 1.3 + i * 0.3) + at.head[0] * 0.35, -(1.75 + t * 0.95));
+    c.rotate(0.15 * wave(t + i * 0.4)); c.scale(s, s);
+    line(c, heart, 0.5, paper); area(c, heart, amber);
+    c.restore();
+  }
+}
+
+function snore(c, u, alpha, at) {
+  for (let i = 0; i < 3; i++) {
+    const t = fract(u + i / 3), z = 0.055 + 0.085 * t, p = through([[-z * 0.75, -z], [z, -z], [-z, z], [z * 0.75, z]]);
+    c.save();
+    c.globalAlpha = alpha * Math.min(1, t * 6) * Math.min(1, (1 - t) * 2.4);
+    c.translate(at.head[0] + 0.58 + 0.26 * t, at.head[1] - 0.54 - 0.62 * t);
+    line(c, p, 0.10, paper); line(c, p, 0.036, 'rgb(74,74,72)');
+    c.restore();
+  }
+}
+
+function scratch(c, u, paw, heading) {
+  const t = strike(u);
+  c.globalAlpha = saturate((1 - t) * 2.2);
+  for (let i = -2; i <= 2; i++) {
+    const a = radians(heading - 7) - i * 0.56, near = 0.34 + 0.05 * t, far = near + [0.15, 0.11, 0.19, 0.17, 0.22][i + 2] * (1 - 0.35 * t), at = r => [paw[0] + Math.cos(a) * r, paw[1] + 0.07 + Math.sin(a) * 0.5 * r], p = through([at(near), at(far)]);
+    line(c, p, 0.125, paper); line(c, p, 0.052, 'rgb(36,36,36)');
+  }
+}
+
+function stars(c, u, at) {
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5 + u * 1.9) * TAU, r = i % 2 ? 0.082 : 0.100;
+    const star = through(Array.from({ length: 10 }, (_, k) => { const b = k * Math.PI / 5 - Math.PI / 2, q = k % 2 ? r * 0.46 : r; return [q * Math.cos(b), q * Math.sin(b)]; }), true);
+    c.save();
+    c.globalAlpha = saturate((u - 0.56) * 14) * saturate((0.97 - u) * 16);
+    c.translate(at.head[0] + 0.16 + 0.57 * Math.cos(a), at.head[1] - 0.87 + 0.22 * Math.sin(a));
+    line(c, star, 0.05, paper); area(c, star, amber);
+    c.restore();
+  }
+}
+
+// MARK: The red mark
+
+const disc = 3.75, rim = 1.35, bull = 3, ringRadius = 5.6, ringLine = 1.4, red = 'rgb(255,41,33)';
+export const markReach = 11;
+
+/** The red mark that is the pointer. A click lands exactly in its middle, and its shape says what a click would do. */
+export class Mark {
+  shapes = { target: new Spring(), beam: new Spring(), picture: new Spring() };
+  shown(shape) { return shape === 'dot' ? 1 - Math.max(this.shown('target'), this.shown('beam'), this.shown('picture')) : saturate(this.shapes[shape].x); }
+  /** How much room it takes up on either side of its middle, in points. `picture` is the same for a shape of another kind. */
+  width(picture = 0) { return Math.max(lerp(dotRadius, ringRadius + ringLine / 2 + rim, this.shown('target')), lerp(dotRadius, picture, this.shown('picture'))); }
+  /** Moves on by one frame, and tells whether it has to be drawn again. */
+  step(dt, towards) {
+    let changed = false;
+    for (const name in this.shapes) {
+      const s = this.shapes[name], goal = name === towards ? 1 : 0, { x } = s;
+      s.step(goal, 42, dt);
+      if (Math.abs(s.x - goal) < 0.004 && Math.abs(s.v) < 0.1) s.snap(goal);
+      changed ||= s.x !== x;
+    }
+    return changed;
+  }
+
+  /** Draws it around the origin, in points. */
+  draw(c) {
+    const ring = this.shown('target'), text = this.shown('beam'), away = this.shown('picture');
+    if (away > 0.99) return;
+    c.save();
+    c.globalAlpha = 1 - away;
+    c.scale(1 - 0.4 * away, 1 - 0.4 * away);
+    c.lineCap = c.lineJoin = 'round';
+    const circle = r => { const p = new Path2D(); p.arc(0, 0, r, 0, TAU); return p; };
+    const inner = lerp(dotRadius, ringRadius + ringLine / 2 + rim, ring) - 0.9, outer = lerp(9, markReach, ring), glow = c.createRadialGradient(0, 0, inner, 0, 0, outer);
+    for (const [at, alpha] of [[0, 0.50], [0.4, 0.22], [1, 0]]) glow.addColorStop(at, `rgba(255,31,26,${alpha * (1 - text)})`);
+    c.fillStyle = glow; c.fill(circle(outer));
+
+    const r = lerp(disc, bull, ring), width = lerp(2 * r, 1.7, text), height = lerp(2 * r, 17, text), serif = lerp(0, 7, Math.max(0, text * 1.5 - 0.5)), foot = 1.7, shape = new Path2D();
+    shape.roundRect(-width / 2, -height / 2, width, height, Math.min(width, height) / 2);
+    if (serif > width) for (const y of [-height / 2, height / 2 - foot]) shape.roundRect(-serif / 2, y, serif, foot, foot / 2);
+    if (ring > 0.01) {
+      const at = lerp(disc, ringRadius, ring);
+      area(c, circle(at + ringLine / 2 + rim), paper);
+      line(c, circle(at), ringLine, `rgba(255,41,33,${ring})`);
+    }
+    line(c, shape, 2 * rim, paper);
+    area(c, shape, red);
+    c.restore();
+  }
+}

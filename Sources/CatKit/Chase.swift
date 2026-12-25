@@ -149,7 +149,8 @@ struct Chase {
         // At speed it leaves a little more room, because it cannot stop as suddenly as a hand.
         let enough: Float = lerp(room(spot), simd_length(home), isAtHome), extra: Float = max(0.012 * now.pace, Chase.delay * now.pace - enough * now.scale)
         let wanted: Float = enough + extra / now.scale, isBehind = far > wanted
-        pull = clamp(pull + (isBehind ? dt : -dt) / Chase.takeOff, 0, 1)
+        // A cat that waits is never exactly where it should be. That must not count as a pursuit, or it would sometimes start with a jerk.
+        pull = clamp(pull + (far > wanted + 0.005 ? dt : -dt) / Chase.takeOff, 0, 1)
         if isBehind {
             // ... until it has fallen too far behind.
             let missing: Float = far - wanted, sprint: Float = missing * (1 - exp(-dt * 12 * ease(now.eagerness))), arrives: Float = missing * (1 - exp(-dt * 25))

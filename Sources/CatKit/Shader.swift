@@ -32,7 +32,7 @@ enum ShaderSource {
         return (["#include <metal_stdlib>", "using namespace metal;"] + slots).joined(separator: "\n") + (body ?? standard)
     }
 
-    private static let standard = #"""
+    static let standard = #"""
 
     struct Raster { float4 position [[position]]; };
 

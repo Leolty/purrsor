@@ -86,6 +86,14 @@ public enum Effects {
         "?": (0.7, [[(0.06, 0.2), (0.26, 0.01), (0.54, 0.1), (0.54, 0.34), (0.28, 0.5), (0.26, 0.66)], [(0.24, 0.93), (0.25, 0.95)]]),
         " ": (0.45, []),
     ]
+    /// The letters for the project page.
+    static var web: String {
+        let rows = letters.sorted { $0.key < $1.key }.map { key, glyph -> String in
+            let strokes = glyph.strokes.map { "[" + $0.map { Web.list([Float($0.0), Float($0.1)]) }.joined(separator: ",") + "]" }
+            return "\"\(key)\": [\(Web.number(Float(glyph.advance))), [\(strokes.joined(separator: ","))]]"
+        }
+        return "{ \(rows.joined(separator: ", ")) }"
+    }
     /// Whether every letter of a word can be written.
     static func canWrite(_ word: String) -> Bool { word.allSatisfy { letters[$0] != nil } }
 

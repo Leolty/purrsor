@@ -55,7 +55,7 @@ import SwiftUI
         model.system.check()
         model.isOpen = true
         NSApp.setActivationPolicy(.regular)
-        NSApp.activate()
+        NSApp.comeForward()
         window.makeKeyAndOrderFront(nil)
         #if DEBUG
         for wait in [0.1, 0.6, 2] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { Rehearsal.note("window opened \(wait) s ago, active \(NSApp.isActive), key \(self.window.isKeyWindow)") } }
