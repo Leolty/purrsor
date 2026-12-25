@@ -104,10 +104,8 @@ struct Film {
             c.endTransparencyLayer()
         }
         c.restoreGState()
-        if cat.dot > 0.01 {
-            c.setFillColor(CGColor(gray: 0, alpha: 0.36 * CGFloat(cat.dot)))
-            c.fillEllipse(in: CGRect(x: CGFloat(p.x) - 3.75, y: CGFloat(p.y) - 3.75, width: 7.5, height: 7.5))
-        }
+        c.translateBy(x: CGFloat(p.x), y: CGFloat(p.y))
+        Laser.draw(in: c)
         c.restoreGState()
         return c.makeImage()
     }

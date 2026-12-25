@@ -4,7 +4,8 @@ import Foundation
 
 /// What the person has chosen. Changes are saved at once.
 @MainActor final class Preferences: ObservableObject {
-    enum Dot: String, CaseIterable { case automatic, always, never }
+    /// When the red dot marks the pointer. `automatic` shows it only while the cat isn't beside the pointer, like the gray dot in the original's video.
+    enum Dot: String { case always, automatic, never }
 
     static let sizes: ClosedRange<Double> = 0.5...2
 
@@ -27,7 +28,7 @@ import Foundation
         sounds = store.object(forKey: "sounds") as? Bool ?? true
         naps = store.object(forKey: "naps") as? Bool ?? true
         yarn = store.bool(forKey: "yarn")
-        dot = store.string(forKey: "dot").flatMap(Dot.init) ?? .automatic
+        dot = store.string(forKey: "dot").flatMap(Dot.init) ?? .always
         pausedApps = Set(store.stringArray(forKey: "pausedApps") ?? [])
         welcomed = store.bool(forKey: "welcomed")
     }

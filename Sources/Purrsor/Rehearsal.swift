@@ -51,6 +51,9 @@ import CatKit
             case "hard": stage.rehearse(.shake(hard: true))
             case "load": stage.rehearse(.loading(true))
             case "loaded": stage.rehearse(.loading(false))
+            case "text": stage.rehearse(over: .iBeam)
+            case "edge": stage.rehearse(over: .resizeLeftRight)
+            case "plain": stage.rehearse(over: nil)
             default: Rehearsal.extras[e.name]?()
             }
         }

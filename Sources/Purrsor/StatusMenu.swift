@@ -72,8 +72,8 @@ import ServiceManagement
         menu.addItem(.separator())
         menu.addItem(submenu("Cat", [Item("Black", on: p.coat == .black) { p.coat = .black }, Item("Orange", on: p.coat == .orange) { p.coat = .orange }]))
         menu.addItem(submenu("Size", [0.5, 0.75, 1, 1.5, 2].map { size in Item("\(Int(size * 100))%", on: abs(p.size - size) < 0.01) { p.size = size } }))
-        menu.addItem(submenu("Pointer Dot", [
-            Item("When the Cat Is Away", on: p.dot == .automatic) { p.dot = .automatic }, Item("Always", on: p.dot == .always) { p.dot = .always }, Item("Never", on: p.dot == .never) { p.dot = .never },
+        menu.addItem(submenu("Red Dot", [
+            Item("Always", on: p.dot == .always) { p.dot = .always }, Item("Only When the Cat Is Away", on: p.dot == .automatic) { p.dot = .automatic }, Item("Never", on: p.dot == .never) { p.dot = .never },
         ]))
         menu.addItem(Item("Sounds", on: p.sounds) { p.sounds.toggle() })
         menu.addItem(Item("Naps", on: p.naps) { p.naps.toggle() })

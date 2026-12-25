@@ -154,7 +154,7 @@ private struct HomeView: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(stage.isPausedByHand ? "Your normal pointer is back" : "Your pointer is a cat now").font(.system(size: 19, weight: .semibold))
+                    Text(headline).font(.system(size: 19, weight: .semibold))
                     Text("Do what a picture says, or click it, to see the trick. The paw in the menu bar has more settings.").font(.system(size: 13)).opacity(0.62)
                 }
                 Spacer()
@@ -179,6 +179,8 @@ private struct HomeView: View {
             .padding(.top, 10)
 
             HStack(spacing: 10) {
+                pill("Red dot", isOn: preferences.dot == .always) { preferences.dot = preferences.dot == .always ? .automatic : .always }
+                    .help("Marks where you point all the time, not only when the cat is away")
                 pill("Sounds", isOn: preferences.sounds) { preferences.sounds.toggle() }
                 pill("Naps", isOn: preferences.naps) { preferences.naps.toggle() }
                 pill("Ball of yarn", isOn: preferences.yarn) { preferences.yarn.toggle() }
@@ -193,6 +195,11 @@ private struct HomeView: View {
         .foregroundStyle(Self.ink)
         .frame(width: Self.size.width, height: Self.size.height)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in tiles.checkLoginItem() }
+    }
+
+    private var headline: String {
+        if stage.isPausedByHand { return "Your normal pointer is back" }
+        return preferences.dot == .always ? "The red dot is your pointer. The cat chases it." : "Your pointer is a cat now"
     }
 
     private func title(_ tile: Tiles.Tile) -> String { tile.id == "Coat" ? (preferences.coat == .black ? "Orange cat" : "Black cat") : tile.id }

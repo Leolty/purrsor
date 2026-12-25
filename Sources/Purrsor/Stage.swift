@@ -168,10 +168,10 @@ import QuartzCore
         case .resting: CAFrameRateRange(minimum: 20, maximum: 30, preferred: 30)
         case .deepAsleep: CAFrameRateRange(minimum: 8, maximum: 15, preferred: 12)
         }
-        // At twelve frames a second the first movement would be noticed late, so listen for it. This costs nothing while the mouse lies still.
-        if pace == .deepAsleep, wakeUp == nil {
+        // The dot has to follow the hand at once, and with fewer frames the first movement would be noticed late, so listen for it. This costs nothing while the mouse lies still.
+        if pace != .lively, wakeUp == nil {
             wakeUp = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown, .rightMouseDown, .scrollWheel]) { [weak self] _ in MainActor.assumeIsolated { self?.set(.lively) } }
-        } else if pace != .deepAsleep, let monitor = wakeUp {
+        } else if pace == .lively, let monitor = wakeUp {
             NSEvent.removeMonitor(monitor)
             wakeUp = nil
         }
@@ -265,7 +265,7 @@ import QuartzCore
     private func draw(at p: CGPoint) {
         let dot: Float = switch preferences.dot { case .automatic: cat.dot; case .always: 1; case .never: 0 }
         let scene = Overlay.Scene(cat: cat.frame, ground: CGPoint(x: CGFloat(cat.position.x), y: CGFloat(cat.position.y)), scale: CGFloat(cat.scale), largest: max(CGFloat(cat.scale), CGFloat(Cat.standardScale) * preferences.size) * 1.02,
-                                  effect: effect, pointer: p, dot: dot, glyph: pointer.glyph, opacity: opacity < 0.01 ? 0 : opacity)
+                                  effect: effect, pointer: p, dot: dot, dotSize: Laser.scale(for: preferences.size), glyph: pointer.glyph, opacity: opacity < 0.01 ? 0 : opacity)
         overlays.forEach { $0.show(scene) }
     }
 
@@ -283,6 +283,7 @@ import QuartzCore
 
     #if DEBUG
     func rehearse(_ event: Cat.Event) { cat.handle(event) }
+    func rehearse(over cursor: NSCursor?) { pointer.rehearse(cursor) }
     func rehearse(holding on: Bool) {
         Rehearsal.holdsButton = on
         if on { yarn?.rehearsePress() }

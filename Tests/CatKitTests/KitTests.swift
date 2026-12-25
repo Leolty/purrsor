@@ -154,6 +154,41 @@ import Testing
         #expect(count(image) { r, g, b, a in a == 255 && r > 215 && g > 120 && g < 160 && b < 70 } > 4_000)
     }
 
+    @Test func theClearanceMatchesThePicture() throws {
+        // `Cat.clearance` keeps the cat off the pointer without looking at pictures, so it has to agree with what the cat really looks like.
+        let renderer = try CatRenderer(), scale: Float = 40, side = 220, origin = Vec2(110, 130)
+        for (clip, running) in [(Clip.run, Float(1)), (.walk, 0), (.idle, 0)] {
+            for k in 0..<16 {
+                let toward = Float(k) * 22.5, dir = Vec2(cos(radians(toward)), sin(radians(toward)))
+                // Standing, it turns its face to the viewer as far as it can.
+                let heading = running == 0 && toward <= 180 ? clamp(toward, 45, 135) : toward
+                var reach: Float = 0
+                for i in 0..<8 {
+                    let image = renderer.image(CatFrame(pose: clip.pose(at: Float(i) / 8), heading: heading), width: side, height: side, scale: scale, origin: origin)!, d = image.dataProvider!.data! as Data
+                    for r in 0..<100 {
+                        let p = origin + dir * Float(r), x = Int(p.x.rounded()), y = Int(p.y.rounded())
+                        if x >= 0, y >= 0, x < side, y < side, d[(y * side + x) * 4 + 3] > 150 { reach = max(reach, Float(r) / scale) }
+                    }
+                }
+                let room = Cat.clearance(dir, running: running)
+                #expect(room > reach - 0.05, "\(clip) toward \(toward): reaches \(reach), but leaves only \(room)")
+                #expect(room < reach + 0.5, "\(clip) toward \(toward): reaches \(reach), but keeps away \(room)")
+            }
+        }
+    }
+
+    @Test func theDotIsCenteredAndVisibleOnAnyBackground() {
+        let c = CGContext.canvas(width: 80, height: 80)!
+        c.translateBy(x: 40, y: 40)
+        c.scaleBy(x: 4, y: 4)
+        Laser.draw(in: c)
+        let d = c.makeImage()!.dataProvider!.data! as Data, row = c.bytesPerRow
+        func at(_ x: Int, _ y: Int) -> (r: Int, g: Int, a: Int) { let i = y * row + x * 4; return (Int(d[i + 2]), Int(d[i + 1]), Int(d[i + 3])) }
+        #expect(at(40, 40).r > 240 && at(40, 40).g < 60 && at(40, 40).a == 255)
+        #expect(at(40 + 18, 40).g > 230 && at(40 - 19, 40).g > 230 && at(40, 40 + 18).g > 230 && at(40, 40 - 19).g > 230, "a pale outline all around")
+        #expect(at(0, 40).a == 0 && at(79, 40).a == 0 && at(40, 0).a == 0 && at(40, 79).a == 0, "nothing is cut off")
+    }
+
     @Test(arguments: Clip.allCases) func theCatFitsItsFrame(clip: Clip) throws {
         // The app draws into a box of this size, so nothing may touch its edges.
         let renderer = try CatRenderer(), box = CatFrame.box, scale: Float = 24

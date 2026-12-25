@@ -1,16 +1,16 @@
-<p align="center"><img src="docs/cat.webp" width="640" alt="A small black cat runs after the pointer, swats at a click, meows, rolls, purrs, falls over and takes a nap."></p>
+<p align="center"><img src="docs/cat.webp" width="640" alt="A small black cat chases a red dot, swats at a click, meows, rolls, purrs, falls over and takes a nap."></p>
 
 <h1 align="center">Purrsor</h1>
 
 <p align="center"><b>Cat got your cursor.</b><br>
-Purrsor replaces the mouse pointer on your Mac with a small cat. It runs after your hand,<br>swats when you click, meows when you change the volume and naps when you take a break.</p>
+Purrsor turns the mouse pointer on your Mac into a red dot, with a small cat chasing it.<br>The cat swats when you click, meows when you change the volume and naps when you take a break.</p>
 
 <p align="center"><a href="https://github.com/Leolty/purrsor/releases/latest/download/Purrsor.dmg"><b>Download for Mac</b></a> · macOS 14 or later · Apple silicon and Intel · free</p>
 
 > [!IMPORTANT]
 > **This is a replica.** The idea and the cat's design are by bitan paul ([@bitan_builds](https://x.com/bitan_builds)), who showed a cat cursor in [this post on X](https://x.com/bitan_builds/status/2136065279038029899) on December 24, 2026. The original app is called *Cat Cursor*, and they sell it at [catcursor.space](https://www.catcursor.space). If you like this cat, please support theirs.
 >
-> Purrsor is an independent fan project and is not connected to the original. Its code, its 3D cat and its sounds were made from scratch by studying the video in that post. Nothing from the original app is included.
+> Purrsor is an independent fan project and is not connected to the original. Its code, its 3D cat and its sounds were made from scratch by studying the video in that post and the replies to it. Nothing from the original app is included.
 
 ## Installing
 
@@ -22,14 +22,24 @@ macOS asks because Purrsor isn't notarized by Apple, which requires a paid devel
 
 GitHub builds every release from the source code in this repository. To confirm that a download is one of those builds, run `gh attestation verify Purrsor.dmg --repo Leolty/purrsor`.
 
+## Where am I pointing?
+
+**The red dot is your pointer.** Whatever is under the dot is what you click, just as with the tip of the normal arrow. The cat is only company:
+
+- While you move, it runs behind the dot, so that it doesn't cover what you are aiming at.
+- When you stop, it walks around to the right of the dot and waits there with a paw next to it. When you click, it swats at the dot.
+- Over text and at the edges of windows, the usual text cursor or resize arrow takes the dot's place.
+
+The video in the original post hardly ever marks the pointer. When people asked for a red laser dot, the creator [replied](https://x.com/bitan_builds/status/2136257228495814715) that the app has it and that the video was only a browser showcase. If you prefer the look of the video, choose **Red Dot > Only When the Cat Is Away** in the paw menu.
+
 ## What the cat does
 
 <p align="center"><img src="docs/window.png" width="720" alt="The Purrsor window, with a picture of each of the cat's tricks and a few settings."></p>
 
 | When you | the cat |
 | --- | --- |
-| move the pointer | walks or runs after it |
-| click | swats with its left paw |
+| move the pointer | walks or runs after the dot |
+| click | swats at it with its left paw |
 | right-click | swats with its right paw |
 | middle-click | swats with both |
 | drag | comes along, and stretches when you stop |
@@ -40,11 +50,7 @@ GitHub builds every release from the source code in this repository. To confirm 
 | open an app | sits and waits with a loading spinner |
 | take a break | sits down, lies down and falls asleep |
 
-It also tries not to be in the way:
-
-- When the pointer rests, the cat stands beside it with one paw on the exact spot. Whenever the cat is somewhere else, a small gray dot marks the spot.
-- Over menus and text the cat shrinks. Text cursors, resize arrows and other special pointers still appear, next to the cat.
-- The cat disappears while you type in a text field or watch a full-screen video.
+The cat shrinks over menus and text, and it disappears while you type in a text field or watch a full-screen video.
 
 There is also an orange cat, and a ball of yarn that you can drag around, throw and bat.
 

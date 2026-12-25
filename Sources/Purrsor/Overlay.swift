@@ -15,7 +15,8 @@ import QuartzCore
         var scale: CGFloat, largest: CGFloat
         var effect: (clip: Clip, progress: Float, opacity: Float)?
         var pointer: CGPoint
-        var dot: Float
+        /// How visible the red dot is, and its size, where 1 is normal.
+        var dot: Float, dotSize: CGFloat
         var glyph: SystemPointer.Glyph?
         var opacity: Float
     }
@@ -28,7 +29,7 @@ import QuartzCore
     private let root = CALayer(), cat = CALayer(), effects = CALayer(), dot = CALayer(), glyph = CALayer()
     private var catPages: Pages?, effectPages: [Clip: Pages] = [:]
     private var drawnEffect: (clip: Clip, time: CFTimeInterval)?
-    private var largest: CGFloat = 0
+    private var largest: CGFloat = 0, drawnDot: CGFloat = 0
 
     init(screen: NSScreen, display: CGDirectDisplayID, renderer: CatRenderer) {
         self.display = display
@@ -55,11 +56,6 @@ import QuartzCore
         view.wantsLayer = true
         panel.contentView = view
 
-        dot.bounds = CGRect(x: 0, y: 0, width: 9, height: 9)
-        dot.cornerRadius = 4.5
-        dot.backgroundColor = CGColor(gray: 0, alpha: 0.36)
-        dot.borderWidth = 0.75
-        dot.borderColor = CGColor(gray: 1, alpha: 0.6)
         for layer in [cat, effects, dot, glyph] {
             layer.contentsScale = pixels
             layer.anchorPoint = .zero
@@ -89,8 +85,11 @@ import QuartzCore
 
         dot.isHidden = scene.dot < 0.01 || scene.glyph != nil
         if !dot.isHidden {
+            if dot.contents == nil || drawnDot != scene.dotSize { drawDot(scene.dotSize) }
             dot.opacity = scene.dot
-            place(dot, at: CGPoint(x: p.x - 4.5, y: p.y - 4.5))
+            // Its middle is where a click lands. Whole pixels keep it sharp.
+            let half = dot.bounds.width / 2
+            place(dot, at: CGPoint(x: ((p.x - half) * pixels).rounded() / pixels, y: ((p.y - half) * pixels).rounded() / pixels))
         }
         glyph.isHidden = scene.glyph == nil
         if let shape = scene.glyph {
@@ -98,6 +97,18 @@ import QuartzCore
             glyph.bounds.size = shape.size
             place(glyph, at: CGPoint(x: ((p.x - shape.hotSpot.x) * pixels).rounded() / pixels, y: ((p.y - shape.hotSpot.y) * pixels).rounded() / pixels))
         }
+    }
+
+    /// The dot always looks the same, so it is drawn only once for every size.
+    private func drawDot(_ size: CGFloat) {
+        drawnDot = size
+        let side = 2 * Int((Laser.reach * size * pixels).rounded(.up))
+        guard let c = CGContext.canvas(width: side, height: side) else { return }
+        c.translateBy(x: CGFloat(side / 2), y: CGFloat(side / 2))
+        c.scaleBy(x: size * pixels, y: size * pixels)
+        Laser.draw(in: c)
+        dot.contents = c.makeImage()
+        dot.bounds.size = CGSize(width: CGFloat(side) / pixels, height: CGFloat(side) / pixels)
     }
 
     private func resize(_ scale: CGFloat) {

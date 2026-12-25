@@ -88,6 +88,10 @@ final class SystemPointer: @unchecked Sendable {
         return before !== glyph?.image
     }
 
+    #if DEBUG
+    func rehearse(_ cursor: NSCursor?) { glyph = cursor.flatMap(describe) }
+    #endif
+
     private func describe(_ cursor: NSCursor) -> Glyph? {
         let image = cursor.image, size = image.size
         guard size.width > 1, size.height > 1, size.width < 256, let mask = Self.outline(of: image), mask.contains(where: { $0 > 40 }) else { return nil }

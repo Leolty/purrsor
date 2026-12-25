@@ -23,9 +23,9 @@ struct Walkthrough {
 }
 
 @Suite struct Following {
-    @Test func feetStayCloseBehindAMovingPointer() {
+    @Test func runsCloseBehindAFastPointer() {
         var w = Walkthrough()
-        let speed: Float = 1200
+        let speed: Float = 1600
         w.run(1) { Vec2(500 + speed * $0, 500) }
         let lag = simd_distance(w.cat.position, Vec2(500 + speed, 500)) / speed
         #expect(lag > 0.03 && lag < 0.065, "about 50 ms, as in the original, but was \(lag * 1000) ms")
@@ -33,7 +33,66 @@ struct Walkthrough {
         #expect(abs(wrapDegrees(w.cat.heading)) < 5)
     }
 
-    @Test func pawEndsUpOnThePointer() {
+    @Test(arguments: [Float(0.5), 1, 2]) func keepsOffAMovingPointer(size: Float) {
+        var covered: [String] = []
+        for speed in [60, 120, 200, 500, 900, 1600] as [Float] {
+            for k in 0..<16 {
+                var w = Walkthrough()
+                w.cat.size = size
+                w.wait(1)
+                let a = Float(k) * .pi / 8, dir = Vec2(cos(a), sin(a))
+                w.run(1.2) { Vec2(500, 500) + dir * speed * $0 }
+                let gap = Vec2(500, 500) + dir * speed * 1.2 - w.cat.position
+                if simd_length(gap) / w.cat.scale < Cat.clearance(gap, running: w.cat.clip == .run ? 1 : 0) * 0.9 { covered.append("\(speed) points/s toward \(Float(k) * 22.5) degrees") }
+            }
+        }
+        #expect(covered.count <= 2, "of 96: \(covered)")
+    }
+
+    @Test(arguments: [Float(1), 2]) func leavesThePointerInViewWhenItStops(size: Float) {
+        var covered = 0, all = 0
+        for distance in [30, 60, 90, 150, 300, 600] as [Float] {
+            for k in 0..<24 {
+                var w = Walkthrough()
+                w.cat.size = size
+                w.wait(1)
+                let a = Float(k) * .pi / 12, end = Vec2(500, 500) + Vec2(cos(a), sin(a)) * distance
+                let time = 0.10 + 0.105 * log2(distance / 12 + 1)
+                w.run(time) { let u = min(1, $0 / time); return lerp(Vec2(500, 500), end, u * u * u * (10 + u * (6 * u - 15))) }
+                w.wait(0.15, at: end)
+                all += 1
+                if simd_distance(end, w.cat.position) / w.cat.scale < Cat.clearance(end - w.cat.position) * 0.9 { covered += 1 }
+                w.wait(0.6, at: end)
+                #expect(simd_distance(w.cat.position, end + Cat.restOffset * w.cat.scale) < 1.5, "in its usual place soon after")
+            }
+        }
+        #expect(covered * 50 <= all, "\(covered) of \(all)")
+    }
+
+    @Test func startsAndStopsWithoutAJerk() {
+        for distance in [30, 90, 300, 900] as [Float] {
+            for k in 0..<24 {
+                var w = Walkthrough(), last = w.cat.position, speed = Vec2.zero, worst: Float = 0
+                let a = Float(k) * .pi / 12, end = Vec2(500, 500) + Vec2(cos(a), sin(a)) * distance, time = 0.10 + 0.105 * log2(distance / 12 + 1)
+                let watch: (Cat) -> Void = { let now = ($0.position - last) * 120; worst = max(worst, simd_distance(now, speed)); speed = now; last = $0.position }
+                w.run(time, every: watch) { let u = min(1, $0 / time); return lerp(Vec2(500, 500), end, u * u * u * (10 + u * (6 * u - 15))) }
+                w.wait(0.8, at: end, every: watch)
+                #expect(worst < 260, "changed its speed by \(worst) points/s between two frames, \(distance) points toward \(k * 15) degrees")
+            }
+        }
+    }
+
+    @Test func survivesAPointerOnItsFeet() {
+        // Straight through the middle of the cat, in steps that hit its feet exactly.
+        for step in [Cat.restOffset * Cat.standardScale, Cat.restOffset * Cat.standardScale - Vec2(0.02, 0) * Cat.standardScale, Vec2(0.01, 0), .zero] {
+            var cat = Cat(at: .zero)
+            for i in 1...240 { cat.step(1 / 120, pointer: step * Float(min(i, 2))) }
+            #expect(cat.position.x.isFinite && cat.position.y.isFinite && cat.heading.isFinite)
+            #expect(Cat.clearance(.zero).isFinite)
+        }
+    }
+
+    @Test func pawEndsUpNextToThePointer() {
         for start in [Vec2(200, 200), Vec2(900, 300), Vec2(500, 900)] {
             var w = Walkthrough(at: start)
             w.run(0.4) { lerp(start, Vec2(500, 500), $0 / 0.4) }
