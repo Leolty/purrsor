@@ -48,7 +48,7 @@ extension Cat {
         let speed: Float = 1600
         w.run(1) { Vec2(500 + speed * $0, 500) }
         let lag = simd_distance(w.cat.position, Vec2(500 + speed, 500)) / speed
-        #expect(lag > 0.03 && lag < 0.065, "about 50 ms, as in the original, but was \(lag * 1000) ms")
+        #expect(lag > 0.03 && lag < 0.065, "about 50 ms, but was \(lag * 1000) ms")
         #expect(w.cat.clip == .run)
         #expect(abs(wrapDegrees(w.cat.heading)) < 5)
     }
@@ -246,7 +246,7 @@ extension Cat {
             w.run(0.4) { lerp(start, Vec2(500, 500), $0 / 0.4) }
             w.wait(2.9)
             #expect(abs(w.cat.gap(to: Vec2(500, 500)) - Cat.gap) < 0.5)
-            // To the right as in the original, unless it came from the left.
+            // To the right, unless it came from the left.
             #expect((w.cat.position.x > 500) == (start.x >= 500) && abs(w.cat.position.y - 500) < 5)
             #expect(abs(wrapDegrees(w.cat.heading - (start.x >= 500 ? 135 : 45))) < 3)
             #expect(w.cat.dot < 0.02)

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Making a character
+    url: https://github.com/Leolty/purrsor/blob/main/docs/characters.md
+    about: A guide for adding your own animal.

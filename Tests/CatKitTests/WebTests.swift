@@ -44,6 +44,13 @@ import Testing
         #expect(zip(saved.numbers, now.numbers).map { abs($0 - $1) }.max()! < 0.003)
     }
 
+    /// Nothing here can compile a browser's shader, so this looks for anything that is still Metal.
+    @Test func translatesTheWholeShader() {
+        let shader = Web.shader(), left = ["return {", "constant ", "static ", "fragment ", "[[", "float2", "float3", "float4", "fmod", "saturate", "*U"].filter(shader.contains)
+        #expect(left.isEmpty, "the browser doesn't know \(left)")
+        #expect(shader.contains("void main()"))
+    }
+
     @Test func drawsTheSameCat() throws {
         let page = try Self.browser("""
         const taste = { fur: [0.5, 0.52, 0.55], pattern: 'socks', eyes: [0.3, 0.7, 0.4], ears: 1.3, tail: 0.7, body: 1.1, eyeSize: 1.2, outline: 1.6 };

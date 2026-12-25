@@ -4,7 +4,7 @@ import Foundation
 
 /// What the person has chosen. Changes are saved at once.
 @MainActor final class Preferences: ObservableObject {
-    /// When the red dot marks the pointer. `automatic` shows it only while the cat isn't beside the pointer, like the gray dot in the original's video.
+    /// When the red dot marks the pointer. `automatic` shows it only while the cat isn't beside the pointer.
     enum Dot: String { case always, automatic, never }
 
     static let sizes: ClosedRange<Double> = 0.5...2

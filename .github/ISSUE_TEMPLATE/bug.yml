@@ -1,0 +1,29 @@
+name: Something is wrong
+description: The cat or the pointer does something it shouldn't.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you see, and what did you expect? A screen recording helps a lot. The cat shows up in it.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: In which app did it happen?
+      placeholder: Chrome, Finder, everywhere…
+  - type: input
+    id: versions
+    attributes:
+      label: Purrsor and macOS
+      description: Purrsor's version is at the bottom of its Settings page.
+      placeholder: Purrsor 1.2.0, macOS 26.1
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Your Mac
+      placeholder: MacBook Air M2, one more display

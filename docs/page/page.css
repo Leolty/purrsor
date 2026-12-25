@@ -50,13 +50,13 @@ section { scroll-margin-top: 72px; max-width: 1240px; margin: 0 auto; padding: 0
 .buy .sticker { font-size: 17px; }
 .hint { margin-top: auto; padding-top: 40px; font-size: 15px; color: var(--soft); transition: opacity .6s; }
 .hint.done { opacity: 0; }
-/* Without scripts or WebGL 2 there is a film instead of the live cat, and nothing that needs it. */
-.live .film, html:not(.live) :is(.hint, .tricks, .where, .look) { display: none; }
-.film { position: absolute; right: var(--side); bottom: 80px; width: min(48%, 560px); height: auto; border-radius: 20px; }
+/* Without scripts or WebGL 2 there are films of the tricks instead of the live cat, and nothing that needs it. */
+.live .films, html:not(.live) :is(.hint, .where, .look, .needs-cat, #tiles) { display: none; }
 
 .tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 26px 0; margin: 34px -14px 0; }
 .tiles button { display: block; border: 0; background: none; padding: 0; text-align: center; font-size: 15px; border-radius: 18px; }
-.tiles canvas { display: block; width: 100%; aspect-ratio: 156 / 150; }
+.tiles figure { margin: 0; text-align: center; font-size: 15px; }
+.tiles :is(canvas, img) { display: block; height: auto; width: 100%; aspect-ratio: 156 / 150; }
 .tiles .on { font-weight: 700; }
 
 .desk { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 56px; align-items: center; margin-top: 44px; }
@@ -142,7 +142,6 @@ footer p + p { margin-top: 4px; }
   .manners dl, .get ol { grid-template-columns: 1fr; gap: 34px; }
   .get li > p:first-child { min-height: 0; }
 }
-@media (max-width: 760px) { .film { position: static; width: 100%; margin-top: 40px; } }
 @media (max-width: 560px) {
   .hero { min-height: max(100svh, 700px); }
   .wordmark svg { width: 100%; }

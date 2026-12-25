@@ -42,7 +42,7 @@ public struct Cat {
 
     /// 1 is normal size.
     public var size: Float = 1
-    /// Lowered by the app while a menu is open, as in the original, so that the menu can be read.
+    /// Lowered by the app while a menu is open, so that the menu can be read.
     public var shrink: Float = 1
     /// How much room the pointer takes up on either side of its middle, in points. The cat keeps the same gap to every shape.
     public var pointerWidth = Float(Laser.radius)

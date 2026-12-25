@@ -1,0 +1,10 @@
+name: An idea
+description: Something the cat should do, a setting you miss, or a new character.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What do you have in mind?
+    validations:
+      required: true

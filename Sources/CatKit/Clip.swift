@@ -25,7 +25,7 @@ public enum Clip: String, CaseIterable, Sendable {
         }
     }
 
-    /// Seconds from start to end, measured from the original's own frame counter where it shows one.
+    /// Seconds from start to end.
     public var duration: Float {
         switch self {
         case .idle: 2.4

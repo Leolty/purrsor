@@ -63,10 +63,21 @@ import SwiftUI
     }
 
     #if DEBUG
+    /// Looks like the window in front, although it isn't.
+    private final class PosingWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
+        @objc func hasKeyAppearance() -> Bool { true }
+        @objc func hasMainAppearance() -> Bool { true }
+        @objc func _hasActiveControls() -> Bool { true }
+    }
+
     /// Saves a picture of every page, from a window that nobody gets to see.
     func photograph(to folder: String, _ change: @escaping (Page) -> Void) {
+        object_setClass(window, PosingWindow.self)
         window.setFrameOrigin(NSPoint(x: -9000, y: -9000))
         window.orderBack(nil)
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification] { NotificationCenter.default.post(name: name, object: window) }
         model.isOpen = true
         func next(_ pages: ArraySlice<Page>) {
             guard let page = pages.first else { exit(0) }

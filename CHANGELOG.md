@@ -1,10 +1,38 @@
 # Changelog
 
+## 1.2.0 (2026-12-25)
+
+**A window to make the cat yours, and one rule for every situation.**
+
+New:
+
+- **Look:** change the cat's colors, pattern, eyes, ears, tail, body, outline and size. Your pointer changes with every slider.
+- **Settings:** the red dot, hiding while you type, naps, sounds, the ball of yarn, opening at login, and apps that always get the normal pointer.
+- Purrsor is an app like any other while its window is open, with an icon in the Dock and menus. Close the window, and only the paw in the menu bar is left.
+- The [project page](https://leoii22.com/purrsor/) lets you try the cat in your browser.
+
+The pointer:
+
+- The red mark now says what a click will do. It is a dot, a dot in a ring over links and buttons, and an I-beam over text. Resize arrows and other special pointers turn red as well.
+- The cat keeps the same gap to the mark in every pose, at every size and next to every shape.
+- The cat stays where it arrives. If you go on, it pounces on from there instead of circling around first, and only after a quiet moment does it stroll back to its usual place.
+
+Fixed:
+
+- The cat no longer shrinks over text, or while you scroll across it. It shrinks only while a menu is open.
+- The cat and the mark disappear while you type, during a film in full screen, and wherever an app hides the pointer, in every app. Before, it depended on where the pointer was.
+- The cat no longer leaves the screen at its edges.
+- While an app is starting or doesn't respond, the cat sits down with its spinner.
+
+For developers: a character is now a description of about 20 lines. [Making a character](https://github.com/Leolty/purrsor/blob/main/docs/characters.md) shows how.
+
+**Opening it for the first time:** Purrsor isn't notarized by Apple, so macOS blocks the first attempt. Click **Done**, then open **System Settings > Privacy & Security** and click **Open Anyway**.
+
 ## 1.1.0 (2026-12-25)
 
 **You can now always see where you are pointing.**
 
-- A red dot marks the pointer, and clicks land exactly on it. In 1.0.0 the cat often stood on the pointer, so you had to guess. The original app marks the pointer too, [as its creator says](https://x.com/bitan_builds/status/2136257228495814715). The video in the post doesn't show it.
+- A red dot marks the pointer, and clicks land exactly on it. In 1.0.0 the cat often stood on the pointer, so you had to guess.
 - The cat keeps out of the way. It runs behind the dot while you move, and when you stop it walks around the dot to wait beside it.
 - To see the dot only while the cat is away from the pointer, turn off **Red dot** in the window or use the paw menu.
 
@@ -19,7 +47,5 @@ The first release.
 - The cat shrinks over menus and text, and special pointers such as text cursors and resize arrows still appear.
 - ⌃⌥⌘P or the menu bar brings the normal pointer back at any time, everywhere or only in particular apps.
 - Black and orange cats, sizes from 50% to 200%, and a ball of yarn to play with.
-
-Purrsor is a replica of the cat cursor in [this post by bitan paul](https://x.com/bitan_builds/status/2136065279038029899). It is not connected to the original app, [Cat Cursor](https://www.catcursor.space).
 
 **Opening it for the first time:** Purrsor isn't notarized by Apple, so macOS blocks the first attempt. Click **Done**, then open **System Settings > Privacy & Security** and click **Open Anyway**.

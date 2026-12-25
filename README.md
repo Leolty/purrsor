@@ -1,20 +1,83 @@
-<p align="center"><img src="docs/cat.webp" width="640" alt="A small black cat chases a red dot, swats at a click, meows, rolls, purrs, falls over and takes a nap."></p>
+<p align="center">
+  <a href="https://leoii22.com/purrsor/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/banner-dark.webp">
+      <img src="docs/pictures/banner.webp" width="880" alt="Purrsor. A small black cat chases a red dot across the name. It swats at the dot, knocks the letter S off, meows until the S falls back into place, rolls, falls over and takes a nap.">
+    </picture>
+  </a>
+</p>
 
-<h1 align="center">Purrsor</h1>
+<h3 align="center">Cat got your cursor.</h3>
 
-<p align="center"><b>Cat got your cursor.</b><br>
-Purrsor turns the mouse pointer on your Mac into a red dot, with a small cat chasing it.<br>The cat swats when you click, meows when you change the volume and naps when you take a break.</p>
+<p align="center">A small cat that chases the mouse pointer on your Mac. It swats when you click,<br>meows when you change the volume and naps when you take a break.</p>
 
-<p align="center"><a href="https://github.com/Leolty/purrsor/releases/latest/download/Purrsor.dmg"><b>Download for Mac</b></a> · macOS 14 or later · Apple silicon and Intel · free</p>
+<p align="center"><a href="https://github.com/Leolty/purrsor/releases/latest/download/Purrsor.dmg"><img src="docs/pictures/download.png" width="256" alt="Download for Mac"></a></p>
 
-> [!IMPORTANT]
-> **This is a replica.** The idea and the cat's design are by bitan paul ([@bitan_builds](https://x.com/bitan_builds)), who showed a cat cursor in [this post on X](https://x.com/bitan_builds/status/2136065279038029899) on December 24, 2026. The original app is called *Cat Cursor*, and they sell it at [catcursor.space](https://www.catcursor.space). If you like this cat, please support theirs.
->
-> Purrsor is an independent fan project and is not connected to the original. Its code, its 3D cat and its sounds were made from scratch by studying the video in that post and the replies to it. Nothing from the original app is included.
+<p align="center"><a href="https://leoii22.com/purrsor/"><b>Try it in your browser</b></a> · macOS 14 or later · Apple silicon and Intel · free</p>
+
+<p align="center">
+  <a href="https://github.com/Leolty/purrsor/releases/latest"><img src="https://img.shields.io/github/v/release/Leolty/purrsor?label=release&style=flat-square&labelColor=0b0b0b&color=e5b43a" alt="Latest release"></a>
+  <a href="https://github.com/Leolty/purrsor/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/Leolty/purrsor/test.yml?branch=main&label=tests&style=flat-square&labelColor=0b0b0b" alt="Tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Leolty/purrsor?style=flat-square&labelColor=0b0b0b&color=e5b43a" alt="MIT License"></a>
+  <a href="https://claude.com/claude-code"><img src="https://img.shields.io/badge/built_by-Claude_Code_%C2%B7_Opus_5.6_Max-e5b43a?style=flat-square&labelColor=0b0b0b&logo=claude&logoColor=white" alt="Built by Claude Code, Opus 5.6 Max"></a>
+</p>
+
+## Tricks
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/pictures/move.webp" width="156" alt=""><br><b>Move</b><br>runs after the pointer</td>
+    <td align="center" width="25%"><img src="docs/pictures/left.webp" width="156" alt=""><br><b>Click</b><br>swats with its left paw</td>
+    <td align="center" width="25%"><img src="docs/pictures/right.webp" width="156" alt=""><br><b>Right-click</b><br>swats with its right paw</td>
+    <td align="center" width="25%"><img src="docs/pictures/both.webp" width="156" alt=""><br><b>Middle-click</b><br>swats with both</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/pictures/drag.webp" width="156" alt=""><br><b>Drag</b><br>comes along, then stretches</td>
+    <td align="center"><img src="docs/pictures/scroll.webp" width="156" alt=""><br><b>Scroll</b><br>curls up and rolls</td>
+    <td align="center"><img src="docs/pictures/volume.webp" width="156" alt=""><br><b>Change the volume</b><br>meows</td>
+    <td align="center"><img src="docs/pictures/load.webp" width="156" alt=""><br><b>Open an app</b><br>sits down until it’s ready</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/pictures/shake.webp" width="156" alt=""><br><b>Shake gently</b><br>purrs and turns around</td>
+    <td align="center"><img src="docs/pictures/shake-hard.webp" width="156" alt=""><br><b>Shake hard</b><br>spins until it falls over</td>
+    <td align="center"><img src="docs/pictures/rest.webp" width="156" alt=""><br><b>Take a break</b><br>falls asleep</td>
+    <td align="center"><img src="docs/pictures/wake.webp" width="156" alt=""><br><b>Come back</b><br>stretches and gets up</td>
+  </tr>
+</table>
+
+There is also a ball of yarn that you can drag around, throw and bat.
+
+## Where am I pointing?
+
+**The red mark is your pointer.** A click lands exactly in its middle, and its shape says what the click will do. The cat is only company. It runs behind the mark and waits beside it, never on it.
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="docs/pictures/dot.png" width="72" alt="A red dot"><br>Nothing special here</td>
+    <td align="center" width="25%"><img src="docs/pictures/target.png" width="72" alt="A red dot in a ring"><br>A link or a button</td>
+    <td align="center" width="25%"><img src="docs/pictures/beam.png" width="72" alt="A red I-beam"><br>Text to select or edit</td>
+    <td align="center" width="25%"><img src="docs/pictures/arrow.png" width="72" alt="A red double arrow"><br>An edge to drag. Other special pointers turn red, too</td>
+  </tr>
+</table>
+
+Whatever you read, scroll or cross on the way, only the mark changes. There are two exceptions:
+
+- **A menu is open.** The cat shrinks to half its size, so that you can read the menu.
+- **You type, a film fills the screen, or an app wants no pointer.** The cat and the mark both disappear. Move the mouse and they are back.
+
+## Make it yours
+
+<p align="center"><img src="docs/pictures/window.webp" width="720" alt="Purrsor's window. On the left an orange cat with white paws, on the right its colors and sliders for its size, eyes, ears, tail, body and outline."></p>
+
+Under **Look** you can change the cat's colors, pattern, eyes, ears, tail, body, outline and size. The one next to your pointer changes with every slider. All of these started out as the black cat:
+
+<p align="center"><img src="docs/pictures/looks.webp" width="840" alt="Six cats: gray with stripes, white with a blue outline, black with white paws and a yellow outline, cream with brown paws, brown with stripes, and a sleeping orange one."></p>
+
+Rather have somebody else chase your pointer? Another animal takes about 20 lines of colors and sizes. [Making a character](docs/characters.md) shows how, with a fox as the example.
 
 ## Installing
 
-1. Open [Purrsor.dmg](https://github.com/Leolty/purrsor/releases/latest/download/Purrsor.dmg) and drag Purrsor to your Applications folder.
+1. Open [Purrsor.dmg](https://github.com/Leolty/purrsor/releases/latest/download/Purrsor.dmg) and drag Purrsor into your Applications folder.
 2. Open Purrsor. The first time, macOS says that it can't check the app. Click **Done**.
 3. Open **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. You only need to do this once.
 
@@ -22,54 +85,13 @@ macOS asks because Purrsor isn't notarized by Apple, which requires a paid devel
 
 GitHub builds every release from the source code in this repository. To confirm that a download is one of those builds, run `gh attestation verify Purrsor.dmg --repo Leolty/purrsor`.
 
-## Where am I pointing?
+## Living with it
 
-**The red dot is your pointer.** Whatever is under the dot is what you click, just as with the tip of the normal arrow. The cat is only company:
-
-- While you move, it runs behind the dot, so that it doesn't cover what you are aiming at.
-- When you stop, it walks around to the right of the dot and waits there with a paw next to it. When you click, it swats at the dot.
-- Over text and at the edges of windows, the usual text cursor or resize arrow takes the dot's place.
-
-The video in the original post hardly ever marks the pointer. When people asked for a red laser dot, the creator [replied](https://x.com/bitan_builds/status/2136257228495814715) that the app has it and that the video was only a browser showcase. If you prefer the look of the video, choose **Red Dot > Only When the Cat Is Away** in the paw menu.
-
-## What the cat does
-
-<p align="center"><img src="docs/window.png" width="720" alt="The Purrsor window, with a picture of each of the cat's tricks and a few settings."></p>
-
-| When you | the cat |
-| --- | --- |
-| move the pointer | walks or runs after the dot |
-| click | swats at it with its left paw |
-| right-click | swats with its right paw |
-| middle-click | swats with both |
-| drag | comes along, and stretches when you stop |
-| scroll | curls up and rolls |
-| change the volume | meows |
-| shake the pointer gently | purrs and turns around |
-| shake it hard | spins until it falls over |
-| open an app | sits and waits with a loading spinner |
-| take a break | sits down, lies down and falls asleep |
-
-The cat shrinks over menus and text, and it disappears while you type in a text field or watch a full-screen video.
-
-There is also an orange cat, and a ball of yarn that you can drag around, throw and bat.
-
-## Getting your pointer back
-
-Press <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>P</kbd> anywhere, or use the paw in the menu bar. The menu can also bring back the normal pointer in particular apps, such as games.
-
-If Purrsor quits, crashes or hangs, the normal pointer returns by itself.
-
-## Privacy
-
-Purrsor asks for no permissions. It reads where the pointer is, and it reads the running totals of clicks, scrolls and key presses that macOS shows to every app. It never sees which keys you press, and it doesn't record anything.
-
-It connects to the internet only when you choose **Check for Updates**, which asks GitHub for the number of the latest release.
-
-## Good to know
-
-- The cat shows up in screenshots and screen recordings, because macOS sees it as a window.
-- macOS has no official way for a background app to hide the pointer. Purrsor uses a system setting that Apple doesn't document. If a future macOS drops it, the normal pointer will stay visible next to the cat.
+- **The window.** It opens when you open the app, and again when you open the app a second time. Close it, and Purrsor lives on as a paw in the menu bar.
+- **Getting your pointer back.** Press <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>P</kbd> anywhere, or use the paw. Under **Settings** you can choose apps that always get the normal pointer, such as games. If Purrsor quits, crashes or hangs, the normal pointer returns by itself.
+- **Screenshots.** The cat shows up in screenshots and recordings, because macOS sees it as a window. Switch to the normal pointer first if you don't want it there.
+- **Privacy.** Purrsor asks for no permissions. It reads where the pointer is, and the running totals of clicks, scrolls and key presses that macOS shows to every app. It never sees which keys you press, and it records nothing. It goes online only when you choose **Check for Updates**, which asks GitHub for the number of the latest release.
+- **New versions of macOS.** There is no official way for a background app to hide the pointer, so Purrsor uses a setting that Apple doesn't document. If a future macOS drops it, the normal pointer will stay visible next to the cat.
 
 ## Building it yourself
 
@@ -84,14 +106,19 @@ scripts/test.sh           # runs the tests
 
 ## How it works
 
-In the replies to the post, the creator describes the original as a simple 3D cat with bones that are moved by code and rendered to a sprite sheet. Purrsor uses the same idea without the sprite sheet: it draws its own 3D cat live on the GPU, up to 120 times per second. The cat can therefore face any direction and blend from any pose into any other.
+No video, no sprite sheet. The cat is a small 3D figure with bones that are moved by code, and the graphics chip draws it anew for every frame, up to 120 times per second. That is why it can face any direction, blend from any pose into any other and stay sharp at any size.
 
-- **`Sources/CatKit`** is the cat, without any windows. `Rig` and `Pose` describe the skeleton, `Clip` holds the 16 animations, and `Cat` decides what to do next. `Shader` draws the cat as one smooth shape made of blended spheres and capsules. `Voice` computes the meow and the purr.
-- **`Sources/Purrsor`** is the Mac app. A transparent window that ignores clicks covers each display, and the cat moves inside it.
-- **`Sources/catshot`** is a developer tool that renders stills, the app icon and the animation above. `scripts/pictures.sh` redraws them all.
+| | |
+| --- | --- |
+| [`Sources/CatKit`](Sources/CatKit) | The cat, without any windows. `Rig` and `Pose` describe the skeleton, `Clip` holds the 16 animations and `Cat` decides what to do next. `Shader` draws it as one smooth shape made of blended spheres and capsules. `Voice` computes the meow and the purr. |
+| [`Sources/Purrsor`](Sources/Purrsor) | The Mac app. A transparent window that ignores clicks covers each display, and the cat moves inside it. |
+| [`Sources/catshot`](Sources/catshot) | A tool that draws every picture on this page, and the app's icon. |
+| [`docs`](docs) | The [project page](https://leoii22.com/purrsor/). It runs the same cat in the browser, and a test compares the two. |
 
-Bug reports and pull requests are welcome.
+Bug reports, ideas and new characters are welcome. [Contributing](CONTRIBUTING.md) has the details.
 
-## License
+## Credits
 
-The code is available under the [MIT License](LICENSE). The license covers this project's own work only. It gives you no rights to the original app, its name or the design of its cat, which belong to their creator.
+Purrsor is inspired by, and replicates, the cat cursor that bitan paul ([@bitan_builds](https://x.com/bitan_builds)) showed in [this post on X](https://x.com/bitan_builds/status/2136065279038029899). The idea and the cat's design are theirs, and they sell their own app at [catcursor.space](https://www.catcursor.space). This is a separate project with its own code, 3D cat and sounds.
+
+It was built by [Claude Code](https://claude.com/claude-code) (Opus 5.6 Max). The code is available under the [MIT License](LICENSE).

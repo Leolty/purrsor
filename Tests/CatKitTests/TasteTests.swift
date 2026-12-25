@@ -128,7 +128,7 @@ extension Taste {
 
     @Test(arguments: Characters.everyone) func isComplete(pet: Pet) {
         #expect(!pet.id.isEmpty && !pet.name.isEmpty && !pet.word.isEmpty)
-        #expect(Effects.canWrite(pet.word), "the bubble has no brush strokes for some letter of \(pet.word)")
+        #expect(Lettering.canWrite(pet.word), "the bubble has no brush strokes for some letter of \(pet.word)")
         for pattern in Look.Pattern.allCases {
             var taste = Taste()
             taste.pattern = pattern

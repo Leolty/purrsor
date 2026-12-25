@@ -757,7 +757,8 @@ export function dressed(pet, taste) {
 function patchesOf(look) {
   if (look.pattern !== 'socks') return look.patches;
   const color = look.marks, bib = (at, size) => ({ part: 1, at, size, color }), from = (part, start) => ({ part, at: [start, 0, 0], size: [1, 1, 1], color });
-  return [from(2, 0.42), from(3, 0.84), bib([0.60, 0, -0.16], [0.30, 0.25, 0.34]), bib([0.36, 0, -0.34], [0.46, 0.25, 0.34]), ...look.patches];
+  const bibs = brightness(look.marks) > brightness(look.fur) ? [bib([0.60, 0, -0.16], [0.30, 0.25, 0.34]), bib([0.36, 0, -0.34], [0.46, 0.25, 0.34])] : [];
+  return [from(2, 0.42), from(3, 0.84), ...bibs, ...look.patches];
 }
 
 // MARK: Drawing the cat

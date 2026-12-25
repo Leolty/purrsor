@@ -44,10 +44,10 @@ import QuartzCore
     private var subscriptions: Set<AnyCancellable> = []
     private var tokens: [NSObjectProtocol] = []
 
-    /// - Parameter isPaused: starts with the normal pointer, for looking at the window alone.
+    /// - Parameter isPaused: leaves the pointer alone, for pictures of the window.
     init(preferences: Preferences, isPaused: Bool = false) throws {
         self.preferences = preferences
-        if isPaused { pauses = [.byHand] }
+        if isPaused { pauses = [.otherUser] }
         renderer = try CatRenderer()
         at = CGEvent(source: nil)?.location ?? .zero
         cat = Cat(at: Vec2(Float(at.x), Float(at.y)))
@@ -251,7 +251,7 @@ import QuartzCore
         }
         let laserChanges = laser.step(dt, towards: shape)
         checkNowAndThen(now)
-        cat.shrink = isMenuOpen ? 0.52 : 1  // the original's cat is this much smaller next to a menu
+        cat.shrink = isMenuOpen ? 0.52 : 1
         cat.yard = yard
         cat.pointerWidth = Float(laser.width(picture: picture?.width ?? 0) * pointer.size)
         cat.step(dt, pointer: Vec2(Float(p.x), Float(p.y)))

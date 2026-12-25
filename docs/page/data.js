@@ -168,15 +168,15 @@ float line(vec2 p, vec2 a, vec2 b) {
     return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
 }
 
-// Which part a point on the surface belongs to, and how far along that part it is. For soft edges also: how far it is from belonging to a leg, and how far along that leg it is.
-struct Place { int part; int limb; float along; float off; float shin; };
+// Which part a point on the surface belongs to, and how far along that part it is. For soft edges also: how far it is from belonging to a leg, how far along that leg it is, and how far it is from belonging to the body.
+struct Place { int part; int limb; float along; float off; float shin; float neck; };
 const int kHead = 0, kBody = 1, kLeg = 2, kTail = 3;  // as in Look.Patch.Part
 
 Place place(vec3 p, vec3 h) {
     float dh = head(h), db = torso(p), dt = tail(p), dl = 9.0;
     int limb = 0;
     for (int i = 0; i < 4; i++) { float q = leg(p, S_legs + i * 4); if (q < dl) { dl = q; limb = i; } }
-    float others = min(min(dh, db), dt), nearest = min(others, dl), off = max(dl - others, 0.03 - db);
+    float others = min(min(dh, db), dt), nearest = min(others, dl), off = max(dl - others, 0.03 - db), neck = db + 0.02 - dh;
     vec3 a = U[S_legs + limb * 4 + 1].xyz, c = U[S_legs + limb * 4 + 2].xyz;
     float shin = dot(p - a, c - a) / dot(c - a, c - a);
     if (dt <= nearest + 0.004) {
@@ -186,10 +186,10 @@ Place place(vec3 p, vec3 h) {
             float t = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0), q = length(pa - ba * t);
             if (q < best) { best = q; at = (float(i) + t) / 12.0; }
         }
-        return Place(kTail, 0, at, off, shin);
+        return Place(kTail, 0, at, off, shin, neck);
     }
-    if (dl <= nearest + 0.004 && db > 0.03) return Place(kLeg, limb, shin, off, shin);
-    return Place(dh < db + 0.02 ? kHead : kBody, 0, 0.0, off, shin);
+    if (dl <= nearest + 0.004 && db > 0.03) return Place(kLeg, limb, shin, off, shin, neck);
+    return Place(neck > 0.0 ? kHead : kBody, 0, 0.0, off, shin, neck);
 }
 
 // A point in the body's own frame.
@@ -231,20 +231,22 @@ vec3 tabby(Place at, vec3 p, vec3 h, float px) {
     return mix(fur, marks, (1.0 - smoothstep(w - px * 6.0, w + px * 6.0, q)) * step(0.012, w));
 }
 
-// Areas in another color: eggs that are fixed to the head or the body, or everything from some point of a leg or the tail on.
-vec3 patched(vec3 c, Place at, vec3 p, vec3 h, float px) {
+// Areas in another color: eggs that are fixed to the head or the body, or everything from some point of a leg or the tail on. What is on the chest goes on where the legs begin.
+// The last number is 1 where one of them is.
+vec4 patched(vec4 c, Place at, vec3 p, vec3 h, float px) {
     for (int i = 0; i < int(U[S_border].w); i++) {
         vec4 where = U[S_patches + i * 3];
         int part = int(where.w);
-        if (part != at.part && part != kLeg) continue;
+        if (part != at.part && part != kLeg && (part != kBody || at.part == kTail)) continue;
         float d;
         if (part == kLeg) d = max((where.x - at.shin) * 0.3, at.off);
         else if (part == kTail) d = (where.x - at.along) * 0.3;
         else {
-            vec3 q = at.part == kHead ? h : toBody(p);
+            vec3 q = part == kHead ? h : toBody(p);
             d = ellipsoid(vec3(q.x, abs(q.y), q.z) - where.xyz, U[S_patches + i * 3 + 1].xyz);
+            if (part == kBody) d = max(d, at.neck);
         }
-        c = mix(c, U[S_patches + i * 3 + 2].xyz, inside(d, px));
+        c = mix(c, vec4(U[S_patches + i * 3 + 2].xyz, 1.0), inside(d, px));
     }
     return c;
 }
@@ -392,11 +394,13 @@ vec4 cat_fragment(vec2 pixel) {
     if (cover <= 0.0) return result;
     if (!hit) p = closest;  // the edge has the color of what it belongs to, not of what is behind
 
-    vec3 h = toHead(p), color = U[S_fur].xyz;
+    vec3 h = toHead(p), color = U[S_fur].xyz, folds = U[S_folds].xyz;
     if (U[S_fur].w > 0.5 || U[S_border].w > 0.5) {
         Place at = place(p, h);
         if (U[S_fur].w > 0.5) color = tabby(at, p, h, px);
-        color = patched(color, at, p, h, px);
+        vec4 c = patched(vec4(color, 0.0), at, p, h, px);
+        color = c.xyz;
+        folds = mix(folds, color * 0.78 + 0.06, c.w);  // white paws have light gray folds, not those of the fur
     }
     if (h.x > 0.0 && head(h) <= min(torso(p), tail(p)) + 0.02) color = face(color, h, px);
 
@@ -404,7 +408,7 @@ vec4 cat_fragment(vec2 pixel) {
     float mark = clamp((w * 2.0 - passed) / px + 0.5, 0.0, 1.0) * smoothstep(0.0, px * 0.8, w);
     mark = max(mark, max(headLine(sp, p, px), tailLine(sp, p, px)));
     for (int i = 0; i < 4; i++) mark = max(mark, legLine(sp, p, px, S_legs + i * 4));
-    color = mix(color, U[S_folds].xyz, mark * (1.0 - U[S_style].w));
+    color = mix(color, folds, mark * (1.0 - U[S_style].w));
     return mix(result, vec4(color, 1.0), cover);
 }
 void main() { result_ = cat_fragment(vec2(gl_FragCoord.x, height - gl_FragCoord.y)); }`

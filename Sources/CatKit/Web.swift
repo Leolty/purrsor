@@ -29,7 +29,7 @@ package enum Web {
         \(pets.joined(separator: ",\n"))
         ],
         berth: \(Berth.of(.black).web),
-        letters: \(Effects.web),
+        letters: \(Lettering.web),
         moves: [
         \(tables.joined(separator: ",\n"))
         ],
@@ -87,7 +87,7 @@ package enum Web {
             (#"constant int "#, "const int "), (#"\bstatic "#, ""), (#"\batan2\("#, "atan("),
             // Pointers into the block: a whole block is left out, a part of it becomes the number of its first line.
             (#", constant float4 \*U"#, ""), (#"constant float4 \*L"#, "int L"), (#"\bL\[(\d)\]"#, "U[L + $1]"), (#", U \+ "#, ", "), (#", U\)"#, ")"),
-            (#"return \{ (k\w+), ([^}]*) \};"#, "return Place($1, $2);"), (#"return \{ (dh[^}]*) \};"#, "return Place($1);"),
+            (#"return \{ ([^}]*) \};"#, "return Place($1);"),
             (#"\bfloat([234])\b"#, "vec$1"),
         ]
         for (old, new) in changes { s = s.replacingOccurrences(of: old, with: new, options: .regularExpression) }

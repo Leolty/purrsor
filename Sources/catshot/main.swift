@@ -5,7 +5,8 @@ import CatKit
 //   catshot sheet out.png --items walk:0.25:135:black,sit:0:135:orange --cell 400 --ppu 100 --columns 4
 //   catshot character fox out.png     everything one character does, for whoever is making a new one
 //   catshot icon AppIcon.iconset      every size of the app icon, for iconutil
-//   catshot film frames               the frames of the README animation
+//   catshot banner frames             the frames of the animation on top of the README
+//   catshot gallery folder            the other pictures in the README and on the project page
 //   catshot backdrop folder           the picture behind the icons in the disk image
 //   catshot web docs/page/data.js     what the project page needs to draw the same cat
 //   catshot bench
@@ -48,11 +49,18 @@ case "sheet":
     try save(c.makeImage(), to: URL(fileURLWithPath: args[1]))
 case "icon" where args.count > 1: try Icon.write(renderer, to: URL(fileURLWithPath: args[1]))
 case "backdrop" where args.count > 1: try Backdrop.write(renderer, to: URL(fileURLWithPath: args[1]))
-case "film" where args.count > 1: try Film.shoot(renderer, to: URL(fileURLWithPath: args[1]))
+case "banner" where args.count > 1: try Banner.shoot(renderer, to: URL(fileURLWithPath: args[1]))
+case "gallery" where args.count > 1:
+    let folder = URL(fileURLWithPath: args[1])
+    try Gallery.shootTricks(renderer, to: folder.appendingPathComponent("tricks"))
+    try Gallery.drawMarks(to: folder)
+    try save(Gallery.drawLooks(renderer), to: folder.appendingPathComponent("looks.png"))
+    try save(Gallery.drawButton(), to: folder.appendingPathComponent("download.png"))
+    try save(Gallery.drawCard(renderer), to: folder.appendingPathComponent("card.png"))
 case "character" where args.count > 2:
     guard let pet = Pet.all.first(where: { $0.id == args[1] }) else { print("There is no character called \(args[1]). Put it into Pet.all in Sources/CatKit/Pet.swift."); exit(1) }
     try save(CharacterSheet.draw(pet, renderer), to: URL(fileURLWithPath: args[2]))
 case "web" where args.count > 1: try Web.module().write(toFile: args[1], atomically: true, encoding: .utf8)
 default:
-    print("usage: catshot sheet <out.png> [options] | icon <folder> | film <folder> | backdrop <folder> | web <data.js> | bench | character <id> <out.png>")
+    print("usage: catshot sheet <out.png> [options] | icon <folder> | banner <folder> | gallery <folder> | backdrop <folder> | web <data.js> | bench | character <id> <out.png>")
 }

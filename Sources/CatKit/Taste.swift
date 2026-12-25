@@ -37,7 +37,7 @@ public struct Taste: Codable, Hashable, Sendable {
             }
         }
         set {
-            // Close to the middle it snaps back to the original. Steps too small to see are not worth measuring the character anew.
+            // Close to the middle it snaps to how the character was drawn. Steps too small to see are not worth measuring the character anew.
             let v = clamp((newValue * 50).rounded() / 50, size.range.lowerBound, size.range.upperBound), value: Float? = abs(v - 1) < 0.03 ? nil : v
             switch size {
             case .eyes: eyeSize = value
@@ -97,10 +97,12 @@ extension Look {
         }
     }
 
-    /// White paws, a white bib and a white tip of the tail, or whatever color the marks have.
+    /// White paws, a white bib and a white tip of the tail, or whatever color the marks have. A cat with dark paws has no dark bib.
     var allPatches: [Patch] {
         guard pattern == .socks else { return patches }
+        let paws = [Patch(.legs, from: 0.42, color: marks), Patch(.tail, from: 0.84, color: marks)]
+        guard Look.brightness(marks) > Look.brightness(fur) else { return paws + patches }
         let whenStanding = Patch(.body, at: Vec3(0.60, 0, -0.16), size: Vec3(0.30, 0.25, 0.34), color: marks), whenSitting = Patch(.body, at: Vec3(0.36, 0, -0.34), size: Vec3(0.46, 0.25, 0.34), color: marks)
-        return [Patch(.legs, from: 0.42, color: marks), Patch(.tail, from: 0.84, color: marks), whenStanding, whenSitting] + patches
+        return paws + [whenStanding, whenSitting] + patches
     }
 }

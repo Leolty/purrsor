@@ -1,5 +1,6 @@
 #!/bin/bash
-# Redraws every picture in the project with its own renderer. Needs a GPU, and ffmpeg for the README animation.
+# Redraws every picture in the project with its own renderer, and tells the project page what the cat looks like now.
+# Needs a GPU, and cwebp and webpmux for most pictures: brew install webp
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work="$(mktemp -d)"
@@ -15,9 +16,31 @@ cp "$work/AppIcon.iconset/icon_128x128@2x.png" docs/icon.png
 sips -s dpiWidth 144 -s dpiHeight 144 "$work/backdrop/background@2x.png" >/dev/null
 tiffutil -cathidpicheck "$work/backdrop/background.png" "$work/backdrop/background@2x.png" -out App/dmg-background.tiff
 
-if command -v "${FFMPEG:-ffmpeg}" >/dev/null; then
-    "$catshot" film "$work/film"
-    "${FFMPEG:-ffmpeg}" -v error -y -framerate 30 -i "$work/film/%04d.png" -c:v libwebp_anim -q:v 80 -compression_level 6 -loop 0 -an docs/cat.webp
-else
-    echo "ffmpeg is not installed, so the README animation was not redrawn."
+"$catshot" gallery "$work/gallery"
+mkdir -p docs/pictures
+cp "$work/gallery/card.png" docs/page/card.png
+cp "$work/gallery/"{dot,target,beam,arrow,download}.png docs/pictures/
+
+if ! command -v cwebp >/dev/null || ! command -v webpmux >/dev/null; then
+    echo "cwebp and webpmux are not installed, so most pictures were not redrawn."
+    exit
 fi
+# The app's own window, off the screen. The picture has the colors of the display, which others don't have.
+swift build --product Purrsor
+CAT_PAGES="$work" CAT_CHANGED=1 "$(swift build --product Purrsor --show-bin-path)/Purrsor"
+sips --matchTo "/System/Library/ColorSync/Profiles/sRGB Profile.icc" "$work/page-look.png" --out "$work/window.png" >/dev/null
+cwebp -quiet -q 88 -m 6 -sharp_yuv "$work/window.png" -o docs/pictures/window.webp
+"$catshot" web docs/page/data.js
+
+# Puts together what catshot wrote: reel <folder> <quality> <result>
+reel() {
+    cut -d ' ' -f 1 "$1/frames.txt" | xargs -P 8 -I % cwebp -quiet -q "$2" -m 6 -sharp_yuv "$1/%.png" -o "$1/%.webp"
+    local frames=()
+    while read -r name place; do frames+=(-frame "$1/$name.webp" "$place"); done < "$1/frames.txt"
+    webpmux "${frames[@]}" -loop 0 -o "$3" 2>/dev/null
+}
+cwebp -quiet -q 90 -m 6 -sharp_yuv "$work/gallery/looks.png" -o docs/pictures/looks.webp
+for trick in "$work"/gallery/tricks/*; do reel "$trick" 72 "docs/pictures/$(basename "$trick").webp"; done
+"$catshot" banner "$work/banner"
+reel "$work/banner/light" 70 docs/pictures/banner.webp
+reel "$work/banner/dark" 70 docs/pictures/banner-dark.webp

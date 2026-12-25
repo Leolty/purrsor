@@ -58,9 +58,9 @@ struct Chase {
         }
     }
 
-    /// Which way from the pointer the cat waits: to the side, a touch higher, as in the original. In degrees, counted over the top.
+    /// Which way from the pointer the cat waits: to the side, a touch higher. In degrees, counted over the top.
     static let bearing: Float = 4
-    /// How many seconds it runs behind a fast pointer, as in the original.
+    /// How many seconds it runs behind a fast pointer.
     static let delay: Float = 0.05
     /// How many seconds it takes to get up to full speed.
     static let takeOff: Float = 0.15
