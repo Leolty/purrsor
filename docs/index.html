@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Purrsor: a cat that chases your mouse pointer</title>
+<meta name="description" content="A small cat for your Mac. It runs after the mouse pointer, swats when you click, meows when you change the volume and naps when you take a break. Free and open source.">
+<meta name="theme-color" content="#e9e9e7">
+<link rel="canonical" href="https://leoii22.com/purrsor/">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://leoii22.com/purrsor/">
+<meta property="og:title" content="Purrsor: a cat that chases your mouse pointer">
+<meta property="og:description" content="A small cat for your Mac. It swats when you click and naps when you take a break. Try it on the page.">
+<meta property="og:image" content="https://leoii22.com/purrsor/page/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="page/page.css">
+<link rel="modulepreload" href="page/cat.js">
+<link rel="modulepreload" href="page/data.js">
+<script>document.documentElement.classList.add('live');</script>
+<script type="module" src="page/page.js" onerror="document.documentElement.classList.remove('live')"></script>
+</head>
+<body>
+
+<header class="top">
+  <a class="plain" href="https://github.com/Leolty/purrsor">Source on GitHub</a>
+  <button class="pill" id="switch" type="button" hidden>Use the normal pointer</button>
+</header>
+
+<main>
+  <section class="hero" id="hero">
+    <h1 class="brush wordmark" data-weight="0.235">Purrsor</h1>
+    <div class="intro">
+      <p class="lead">Cat got your cursor.</p>
+      <p>A small cat for your Mac. It runs after the mouse pointer, swats when you click, meows when you change the volume and naps when you take a break.</p>
+      <p class="buy">
+        <a class="sticker" data-download href="https://github.com/Leolty/purrsor/releases/latest/download/Purrsor.dmg">Download for Mac</a>
+        <span>Free and open source.<br>macOS 14 or later, Apple silicon and Intel.</span>
+      </p>
+    </div>
+    <p class="hint" id="hint"><span class="mouse">Move your mouse. The red dot is your pointer now.</span><span class="touch">Tap anywhere up here, and it comes running.</span></p>
+    <img class="film" src="cat.webp" loading="lazy" width="640" height="360" alt="A small black cat chases a red dot, swats at a click, meows, rolls, purrs, falls over and takes a nap.">
+  </section>
+
+  <section class="tricks" id="tricks">
+    <h2 class="brush">Tricks</h2>
+    <p class="say"><span class="mouse">Do what a picture says, anywhere on this page. A browser can’t feel your volume keys or an app starting up, so click those two.</span><span class="touch">What you do with the mouse, and what the cat makes of it.</span></p>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <section class="where" id="where">
+    <h2 class="brush">Where am I?</h2>
+    <p class="say">The cat is only company. The red mark is your pointer: a click lands exactly in its middle, and its shape says what the click will do. <span class="mouse">Try it on this window.</span><span class="touch">On your Mac, try it anywhere.</span></p>
+    <div class="desk">
+      <div class="window" id="window">
+        <div class="bar"><i></i><i></i><i></i><b>meow.txt</b></div>
+        <div class="menus">
+          <div class="menu"><button type="button" aria-haspopup="true" aria-expanded="false">File</button><ul hidden><li><button type="button">New Cat</button></li><li><button type="button">Open Tuna…</button></li><li><button type="button">Close Eyes</button></li></ul></div>
+          <div class="menu"><button type="button" aria-haspopup="true" aria-expanded="false">Edit</button><ul hidden><li><button type="button">Cut Claws</button></li><li><button type="button">Copy Cat</button></li><li><button type="button">Paste Fish</button></li></ul></div>
+        </div>
+        <div class="sheet">
+          <p>Cats sleep for most of the day. The rest of the time they spend <a href="#where" id="knock">knocking things off tables</a> and looking you in the eye while they do it.</p>
+          <label class="hidden" for="note">Something to type into</label>
+          <textarea id="note" rows="3" placeholder="Type something here" spellcheck="false"></textarea>
+        </div>
+        <div class="edge" id="edge"></div>
+      </div>
+      <div class="lens">
+        <canvas id="lens" width="400" height="400" aria-hidden="true"></canvas>
+        <div aria-live="polite"><h3 id="mark-name">A dot</h3><p id="mark-text">This is exactly where you click. The cat waits beside it, never on it.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="look" id="look">
+    <h2 class="brush">Make it yours</h2>
+    <p class="say">Colors, eyes, ears, tail, outline. <span class="mouse">The cat that follows you around this page changes with every slider, just like the one in the app.</span><span class="touch">Everything here is in the app, too.</span></p>
+    <div class="studio">
+      <div class="who">
+        <canvas id="mirror" width="624" height="660" role="img" aria-label="Your cat, half on a light and half on a dark background. Drag to turn it."></canvas>
+        <div class="pets" id="pets" role="radiogroup" aria-label="Cat"></div>
+      </div>
+      <form class="controls" id="controls" autocomplete="off">
+        <div class="card" id="colors"></div>
+        <div class="card" id="sizes"></div>
+        <p class="undo"><span><span class="mouse">Your pointer changes right away.</span></span><button class="pill" type="button" id="undo" disabled>Undo changes</button></p>
+      </form>
+    </div>
+  </section>
+
+  <section class="manners" id="manners">
+    <h2 class="brush">Good manners</h2>
+    <dl>
+      <div><dt>It steps aside</dt><dd>While you type, during a film in full screen and wherever an app wants no pointer, the cat and the dot disappear. Move the mouse and they’re back.</dd></div>
+      <div><dt>It leaves when told</dt><dd><kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>P</kbd> switches between the cat and your normal pointer. You can also keep the normal pointer in certain apps, such as games.</dd></div>
+      <div><dt>It minds its own business</dt><dd>No account, no tracking and no permissions to grant. It counts key presses to notice that you’re typing, and never sees which keys. It goes online only when you check for updates.</dd></div>
+      <div><dt>It isn’t a video</dt><dd>Every frame is worked out the moment you see it, up to 120 times a second. The cat can turn any way it likes and stays sharp at any size.</dd></div>
+    </dl>
+  </section>
+
+  <section class="get" id="get">
+    <h2 class="brush">Get it</h2>
+    <p class="started" id="started" role="status"></p>
+    <ol>
+      <li><p><a class="sticker" data-download href="https://github.com/Leolty/purrsor/releases/latest/download/Purrsor.dmg">Download for Mac</a></p><p>Then drag Purrsor into your Applications folder.</p></li>
+      <li><p><b>Open Purrsor.</b></p><p>The first time, macOS says that it can’t check the app. Click <b>Done</b>.</p></li>
+      <li><p><b>Tell macOS that it’s fine.</b></p><p>Open <b>System Settings</b>, then <b>Privacy &amp; Security</b>. Scroll down and click <b>Open Anyway</b>. You only do this once.</p></li>
+    </ol>
+    <p class="why">Apple checks apps only for developers with a paid membership, and Purrsor doesn’t have one. GitHub builds every release from the public source code. You can <a href="https://github.com/Leolty/purrsor#installing">verify that</a>, or <a href="https://github.com/Leolty/purrsor#building-it-yourself">build it yourself</a>.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Purrsor is inspired by and replicates the cat cursor in <a href="https://x.com/bitan_builds/status/2136065279038029899">bitan paul’s post on X</a>.</p>
+  <p>Built by <a href="https://claude.com/claude-code">Claude Code</a> (Opus 5.6 Max). <a href="https://github.com/Leolty/purrsor">Source on GitHub</a>, MIT License.</p>
+</footer>
+
+<div id="stage" aria-hidden="true"><canvas id="cat"></canvas><canvas id="fuss"></canvas><canvas id="mark"></canvas></div>
+</body>
+</html>
