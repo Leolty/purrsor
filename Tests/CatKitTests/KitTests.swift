@@ -1,0 +1,143 @@
+import CoreGraphics
+import Foundation
+import simd
+import Testing
+@testable import CatKit
+
+@Suite struct Clips {
+    @Test(arguments: Clip.allCases) func everyPoseIsDrawable(clip: Clip) {
+        for i in 0...200 {
+            let p = clip.pose(at: Float(i) / 200), s = Skeleton(p)
+            for c in Channel.allCases { #expect(p[c].isFinite) }
+            for v in s.tail + s.legs.flatMap({ [$0.hip, $0.knee, $0.foot, $0.toe] }) + [s.head, s.chest, s.pelvis] { #expect(simd_length(v) < 4) }
+        }
+    }
+
+    @Test(arguments: Clip.allCases.filter { $0.loops && $0 != .purr }) func loopsMeetTheirBeginning(clip: Clip) {
+        let a = clip.pose(at: 0), b = clip.pose(at: 0.9999)
+        for c in Channel.allCases where c != .pitch { #expect(abs(a[c] - b[c]) < 0.6, "\(c)") }
+        #expect(abs(wrapDegrees(a[.pitch] - b[.pitch])) < 0.6)
+    }
+
+    @Test func leftAndRightMirrorEachOther() {
+        let r = Clip.right.pose(at: 0.44)
+        #expect(Clip.left.pose(at: 0.44) == r.mirrored)
+        #expect(r.mirrored.mirrored == r)
+    }
+}
+
+@Suite struct Springs {
+    @Test func settlesWithoutOvershoot() {
+        var s = Spring(0), top: Float = 0
+        for _ in 0..<240 { s.step(to: 1, omega: 20, dt: 1 / 120); top = max(top, s.x) }
+        #expect(abs(s.x - 1) < 1e-3 && top <= 1.0005)
+    }
+
+    @Test func anglesTakeTheShortWay() {
+        #expect(wrapDegrees(350) == -10)
+        #expect(wrapDegrees(-190) == 170)
+        var s = Spring(170)
+        s.stepAngle(to: -170, omega: 20, dt: 0.05)
+        #expect(s.x > 170 || s.x < -170)
+    }
+}
+
+@Suite struct YarnBall {
+    func ball() -> Yarn { Yarn(at: Vec2(300, 300), bounds: Vec4(0, 0, 1000, 800)) }
+
+    @Test func staysExactlyUnderThePointer() {
+        var y = ball()
+        y.grab(at: Vec2(305, 295))
+        for i in 1...60 {
+            let p = Vec2(305 + Float(i) * 7, 295 + Float(i) * 3)
+            y.drag(to: p)
+            #expect(simd_distance(y.position, p + Vec2(-5, 5)) < 0.01)
+            y.step(1 / 120)
+        }
+    }
+
+    @Test func fliesOnWhenThrownAndComesToRestInside() {
+        var y = ball()
+        y.grab(at: Vec2(300, 300))
+        for i in 1...12 { y.step(1 / 120); y.drag(to: Vec2(300 + Float(i) * 10, 300)) }
+        y.release()
+        #expect(abs(y.velocity.x - 1200) < 150)
+        for _ in 0..<1200 { y.step(1 / 120); #expect(y.position.x >= Yarn.radius && y.position.x <= 1000 - Yarn.radius) }
+        #expect(!y.isMoving)
+    }
+
+    @Test func lettingGoWithoutMovingLeavesItWhereItIs() {
+        var y = ball()
+        y.grab(at: Vec2(300, 300))
+        for _ in 0..<30 { y.step(1 / 120); y.drag(to: Vec2(300, 300)) }
+        y.release()
+        #expect(y.velocity == .zero)
+    }
+}
+
+@Suite struct Sounds {
+    @Test func meowRisesThenFalls() {
+        let x = Voice.meow(seed: 3), n = x.count
+        #expect(Double(n) / Double(Voice.sampleRate) > 0.5 && Double(n) / Double(Voice.sampleRate) < 0.8)
+        #expect(x.allSatisfy { $0.isFinite && abs($0) <= 0.81 })
+        /// The pitch around a moment, from how well the sound matches itself a little later.
+        func pitch(_ at: Double) -> Double {
+            let a = Int(Double(n) * at), w = 1200
+            let match = (40...130).map { lag in (0..<w).reduce(Float(0)) { $0 + x[a + $1] * x[a + $1 + lag] } }
+            // The first strong match: later ones are whole multiples of the same period.
+            let first = (1..<match.count - 1).first { match[$0] > 0.85 * match.max()! && match[$0] >= match[$0 - 1] && match[$0] >= match[$0 + 1] } ?? 0
+            return Double(Voice.sampleRate) / Double(40 + first)
+        }
+        let (start, top, end) = (pitch(0.08), pitch(0.30), pitch(0.85))
+        #expect(top > start * 1.15 && top > end * 1.25, "\(start) \(top) \(end)")
+        #expect(top > 600 && top < 1000)
+    }
+
+    @Test func soundsEndInSilence() {
+        for x in [Voice.meow(), Voice.purr()] { #expect(abs(x.last!) < 0.01 && abs(x.first!) < 0.01) }
+    }
+
+    @Test func wavHeaderIsRight() {
+        let d = Voice.wav([0, 0.5, -0.5])
+        #expect(d.count == 50)
+        #expect(String(decoding: d.prefix(4), as: UTF8.self) == "RIFF" && String(decoding: d[8..<12], as: UTF8.self) == "WAVE")
+    }
+}
+
+/// These need a GPU, which some build servers do not have.
+@Suite(.enabled(if: CatRenderer.preferredDevice() != nil)) struct Drawing {
+    /// Counts pixels that match in a drawing of the cat.
+    func count(_ image: CGImage, where match: (_ r: Int, _ g: Int, _ b: Int, _ a: Int) -> Bool) -> Int {
+        let d = image.dataProvider!.data! as Data
+        return stride(from: 0, to: d.count, by: 4).reduce(0) { $0 + (match(Int(d[$1 + 2]), Int(d[$1 + 1]), Int(d[$1]), Int(d[$1 + 3])) ? 1 : 0) }
+    }
+
+    @Test func drawsABlackCatWithAmberEyesAndALightOutline() throws {
+        let image = try CatRenderer().image(CatFrame(pose: Clip.idle.pose(at: 0)), width: 300, height: 300, scale: 80, origin: Vec2(150, 230))!
+        #expect(count(image) { r, g, b, a in a == 255 && r < 12 && g < 12 && b < 12 } > 6_000)
+        #expect(count(image) { r, g, b, a in r > 200 && g > 150 && b < 90 } > 80)
+        #expect(count(image) { r, g, b, a in r > 235 && g > 235 && b > 235 } > 1_200)
+        #expect(count(image) { _, _, _, a in a == 0 } > 20_000)
+    }
+
+    @Test func drawsAnOrangeCat() throws {
+        let image = try CatRenderer().image(CatFrame(pose: Clip.idle.pose(at: 0), coat: .orange), width: 300, height: 300, scale: 80, origin: Vec2(150, 230))!
+        #expect(count(image) { r, g, b, a in a == 255 && r > 215 && g > 120 && g < 160 && b < 70 } > 4_000)
+    }
+
+    @Test(arguments: Clip.allCases) func theCatFitsItsFrame(clip: Clip) throws {
+        // The app draws into a box of this size, so nothing may touch its edges.
+        let renderer = try CatRenderer(), box = CatFrame.box, scale: Float = 24
+        let w = Int(Float(box.width) * scale), h = Int(Float(box.height) * scale)
+        for heading in stride(from: Float(0), to: 360, by: 90) {
+            for u in [Float(0.1), 0.35, 0.6, 0.85] {
+                let image = renderer.image(CatFrame(pose: clip.pose(at: u), heading: heading), width: w, height: h, scale: scale, origin: Vec2(Float(-box.minX), Float(-box.minY)) * scale)!
+                let d = image.dataProvider!.data! as Data
+                var edge = 0
+                for x in 0..<w { edge = max(edge, Int(d[x * 4 + 3]), Int(d[((h - 1) * w + x) * 4 + 3])) }
+                for y in 0..<h { edge = max(edge, Int(d[y * w * 4 + 3]), Int(d[(y * w + w - 1) * 4 + 3])) }
+                #expect(edge < 40, "\(clip) at \(u) facing \(heading) touches the edge")
+            }
+        }
+    }
+}
