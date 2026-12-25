@@ -24,7 +24,7 @@ struct Walkthrough {
 
 extension Cat {
     /// Points between the edge of the red dot and the cat's outline. Negative when they touch.
-    func gap(to p: Vec2) -> Float { frame.silhouette.distance(to: (p - position) / scale) * scale - Float(Laser.radius) }
+    func gap(to p: Vec2) -> Float { frame.silhouette.distance(to: (p - position) / scale) * scale - pointerWidth }
     func covers(_ p: Vec2) -> Bool { frame.silhouette.distance(to: (p - position) / scale) < 0 }
     /// How far the picture sticks out of the screen, in points.
     func sticksOut(of yard: (min: Vec2, max: Vec2)) -> Float {
@@ -91,6 +91,18 @@ extension Cat {
         }
         #expect((w.cat.position.x < 500) == onTheLeft)
         for (clip, gap) in gaps { #expect(abs(gap - Cat.gap * size.squareRoot()) < 0.9, "\(clip): \(gap) points") }
+    }
+
+    @Test(arguments: [Float(0.5), 1, 2]) func makesRoomForAWiderPointer(size: Float) {
+        // Over a link the dot gets a ring, and at the edge of a window it becomes an arrow. The gap stays the same.
+        var w = Walkthrough()
+        w.cat.size = size
+        w.wait(1)
+        for width in [Float(7.7), 14, Float(Laser.radius)] {
+            w.cat.pointerWidth = width
+            w.wait(0.8)
+            #expect(abs(w.cat.gap(to: Vec2(500, 500)) - Cat.gap * size.squareRoot()) < 0.9, "\(w.cat.gap(to: Vec2(500, 500))) points next to \(width)")
+        }
     }
 
     @Test(arguments: [Float(0.5), 1, 2]) func theWholeCatStaysOnTheScreen(size: Float) {

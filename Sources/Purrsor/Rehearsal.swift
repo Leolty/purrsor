@@ -22,6 +22,17 @@ import CatKit
         fflush(stdout)
     }
 
+    private static var last = (time: 0.0, isHidden: false)
+    /// With CAT_LOG set, says twice a second what can be seen, and at once when everything hides or comes back.
+    static func report(_ cat: Cat, at p: CGPoint, isHidden: Bool, opacity: Float) {
+        let now = CACurrentMediaTime(), pointer = Vec2(Float(p.x), Float(p.y))
+        if isHidden != last.isHidden { last.isHidden = isHidden; note(isHidden ? "HIDES" : "COMES BACK") }
+        guard now - last.time > 0.5 else { return }
+        last.time = now
+        let gap = cat.frame.silhouette.distance(to: (pointer - cat.position) / cat.scale) * cat.scale - cat.pointerWidth
+        note(String(format: "at %.0f,%.0f %@ size %.2f gap %.1f opacity %.2f", p.x, p.y, cat.clip.rawValue, cat.scale / Cat.standardScale, gap, opacity))
+    }
+
     private struct Script: Decodable { let path: [[Double]], events: [Event], shots: [Double], out: String; struct Event: Decodable { let at: Double, name: String } }
     private let script: Script
     private var start: CFTimeInterval = 0, now: Double = 0

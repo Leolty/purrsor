@@ -61,6 +61,7 @@ import QuartzCore
             Rehearsal.note("menu open: \(isOpen)")
             #endif
             self?.isMenuOpen = isOpen
+            self?.lastCheck = CACurrentMediaTime()  // it takes a moment to appear
         }
         preferences.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] in self?.applyPreferences() }.store(in: &subscriptions)
         applyPreferences()
@@ -227,6 +228,7 @@ import QuartzCore
         checkNowAndThen(now)
         cat.shrink = isMenuOpen ? 0.52 : 1  // the original's cat is this much smaller next to a menu
         cat.yard = yard
+        cat.pointerWidth = Float(laser.width(picture: picture?.width ?? 0) * pointer.size)
         cat.step(dt, pointer: Vec2(Float(p.x), Float(p.y)))
         for cue in cat.takeCues() { sounds.play(cue) }
         updateEffect(dt)
@@ -235,6 +237,10 @@ import QuartzCore
         let isHidden = presence.isHidden(at: now)
         catOpacity += ((isHidden ? 0 : 1) - catOpacity) * (1 - exp(-dt * 18))
         laserOpacity += ((isHidden ? 0 : 1) - laserOpacity) * (1 - exp(-dt * (isHidden ? 18 : 70)))
+
+        #if DEBUG
+        Rehearsal.report(cat, at: p, isHidden: isHidden, opacity: catOpacity)
+        #endif
 
         // Everything that moves in this frame reaches the screen together.
         CATransaction.begin()

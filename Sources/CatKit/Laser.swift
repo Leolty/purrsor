@@ -22,6 +22,8 @@ public struct Laser: Equatable {
 
     private static let red: [CGFloat] = [1, 0.16, 0.13]
     private static let disc: CGFloat = 3.75, outline: CGFloat = 1.35
+    /// The dot in the ring, the middle of the ring's line, and that line's width.
+    private static let bull: CGFloat = 3, ring: CGFloat = 5.6, line: CGFloat = 1.4
 
     /// How far it has turned into each of the other shapes, from 0 to 1.
     private var target = Spring(), beam = Spring(), picture = Spring()
@@ -36,6 +38,13 @@ public struct Laser: Equatable {
         case .beam: saturate(beam.x)
         case .picture: saturate(picture.x)
         }
+    }
+
+    /// How much room the mark takes up on either side of its middle, in points.
+    /// - Parameter picture: the same for the Mac's own shape, if one is shown.
+    public func width(picture: CGFloat) -> CGFloat {
+        let ringed = Laser.ring + Laser.line / 2 + Laser.outline
+        return max(Laser.radius + (ringed - Laser.radius) * CGFloat(self[.target]), Laser.radius + (picture - Laser.radius) * CGFloat(self[.picture]))
     }
 
     /// Moves on by one frame. A change takes about a tenth of a second.
@@ -73,14 +82,14 @@ public struct Laser: Equatable {
         defer { c.endTransparencyLayer() }
 
         // The light around it, which would only smudge letters.
-        let rim = mix(Laser.radius, 8.6, ring) - 0.9
+        let rim = mix(Laser.radius, Laser.ring + Laser.line / 2 + Laser.outline, ring) - 0.9
         if let space = CGColorSpace(name: CGColorSpace.sRGB),
            let glow = CGGradient(colorSpace: space, colorComponents: [1, 0.12, 0.10, 0.50 * (1 - text), 1, 0.12, 0.10, 0.22 * (1 - text), 1, 0.12, 0.10, 0], locations: [0, 0.4, 1], count: 3) {
             c.drawRadialGradient(glow, startCenter: .zero, startRadius: rim, endCenter: .zero, endRadius: mix(9, Laser.reach, ring), options: .drawsBeforeStartLocation)
         }
 
         // A disc that stretches into the stem of an I-beam, which then grows its serifs.
-        let r = mix(Laser.disc, 3.3, ring), width = mix(2 * r, 1.7, text), height = mix(2 * r, 17, text), corner = min(width, height) / 2
+        let r = mix(Laser.disc, Laser.bull, ring), width = mix(2 * r, 1.7, text), height = mix(2 * r, 17, text), corner = min(width, height) / 2
         let shape = CGMutablePath()
         shape.addRoundedRect(in: CGRect(x: -width / 2, y: -height / 2, width: width, height: height), cornerWidth: corner, cornerHeight: corner)
         let serif = mix(0, 7, max(0, text * 1.5 - 0.5)), foot: CGFloat = 1.7
@@ -91,11 +100,11 @@ public struct Laser: Equatable {
         c.setLineJoin(.round)
         c.setLineCap(.round)
         if ring > 0.01 {
-            let at = mix(Laser.disc, 6.6, ring)
+            let at = mix(Laser.disc, Laser.ring, ring)
             c.setFillColor(Effects.paper)
-            c.fillEllipse(in: circle(at + 0.75 + 1.25))
+            c.fillEllipse(in: circle(at + Laser.line / 2 + Laser.outline))
             c.setStrokeColor(red.copy(alpha: ring) ?? red)
-            c.setLineWidth(1.5)
+            c.setLineWidth(Laser.line)
             c.strokeEllipse(in: circle(at))
         }
         c.addPath(shape)

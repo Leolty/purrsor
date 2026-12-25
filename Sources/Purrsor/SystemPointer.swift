@@ -73,7 +73,11 @@ final class SystemPointer: @unchecked Sendable {
     // MARK: What the Mac's own pointer would look like
 
     /// One of the Mac's own shapes, in the colors of the mark that takes the pointer's place.
-    struct Picture { let image: CGImage, size: CGSize, hotSpot: CGPoint }
+    struct Picture {
+        let image: CGImage, size: CGSize, hotSpot: CGPoint
+        /// How far it can be seen on either side of the spot where a click lands, in points.
+        let width: CGFloat
+    }
 
     enum Look {
         case arrow
@@ -132,7 +136,9 @@ final class SystemPointer: @unchecked Sendable {
         var rect = CGRect(origin: .zero, size: size)
         let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
         guard size.width < 256, let own = image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale * self.size)]) else { return .arrow }
-        return .picture(Picture(image: Laser.tinted(own) ?? own, size: size, hotSpot: cursor.hotSpot))
+        let columns = (0..<Self.side).filter { x in (0..<Self.side).contains { mask[$0 * Self.side + x] > 90 } }.map { CGFloat($0) / CGFloat(Self.side) * size.width }
+        let width = max((columns.last ?? 0) + size.width / CGFloat(Self.side) - cursor.hotSpot.x, cursor.hotSpot.x - (columns.first ?? 0))
+        return .picture(Picture(image: Laser.tinted(own) ?? own, size: size, hotSpot: cursor.hotSpot, width: min(width, 24)))
     }
 
     private static let side = 24

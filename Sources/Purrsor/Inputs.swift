@@ -31,7 +31,7 @@ import IOKit.pwr_mgt
             if t.right != totals.right { onEvent(.press(.right)) }
             if t.other != totals.other { onEvent(.press(.both)) }
             if t.scroll != totals.scroll { onEvent(.scroll) }
-            if t.key != totals.key { onKey(!CGEventSource.flagsState(.combinedSessionState).isDisjoint(with: [.maskCommand, .maskControl])) }
+            if t.key != totals.key { onKey(!NSEvent.modifierFlags.isDisjoint(with: [.command, .control])) }
             totals = t
         }
         let down = [CGMouseButton.left, .right, .center].contains { CGEventSource.buttonState(.combinedSessionState, button: $0) }
