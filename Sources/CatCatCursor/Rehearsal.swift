@@ -4,15 +4,15 @@ import CatKit
 
 /// Developer aid, left out of release builds. Drives the cat with a scripted pointer instead of the real one, which it leaves alone, and writes down what every frame did.
 ///
-///     POUNCER_REHEARSAL=script.json .build/debug/Pouncer
+///     CAT_REHEARSAL=script.json .build/debug/CatCatCursor
 ///
 /// The script holds `path` ([seconds, x, y], joined by straight lines), `events` ([seconds, name]), `shots` (seconds at which to save the app's own windows) and `out`, a folder.
 @MainActor final class Rehearsal {
-    static let shared: Rehearsal? = ProcessInfo.processInfo.environment["POUNCER_REHEARSAL"].flatMap(Rehearsal.init)
+    static let shared: Rehearsal? = ProcessInfo.processInfo.environment["CAT_REHEARSAL"].flatMap(Rehearsal.init)
 
-    /// With POUNCER_LOG set, prints what the app notices.
+    /// With CAT_LOG set, prints what the app notices.
     static func note(_ s: @autoclosure () -> String) {
-        guard ProcessInfo.processInfo.environment["POUNCER_LOG"] != nil else { return }
+        guard ProcessInfo.processInfo.environment["CAT_LOG"] != nil else { return }
         print(String(format: "%.2f app: ", CACurrentMediaTime()) + s())
         fflush(stdout)
     }

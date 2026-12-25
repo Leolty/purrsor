@@ -3,8 +3,9 @@ import CatKit
 
 // Developer tool. Draws the cat offline, without opening a window.
 //   catshot sheet out.png --items walk:0.25:135:black,sit:0:135:orange --cell 400 --ppu 100 --columns 4
-//   catshot icon Pouncer.iconset      every size of the app icon, for iconutil
+//   catshot icon AppIcon.iconset      every size of the app icon, for iconutil
 //   catshot film frames               the frames of the README animation
+//   catshot backdrop folder           the picture behind the icons in the disk image
 //   catshot bench
 let args = Array(CommandLine.arguments.dropFirst())
 func option(_ name: String, _ fallback: String) -> String {
@@ -44,7 +45,8 @@ case "sheet":
     }
     try save(c.makeImage(), to: URL(fileURLWithPath: args[1]))
 case "icon" where args.count > 1: try Icon.write(renderer, to: URL(fileURLWithPath: args[1]))
+case "backdrop" where args.count > 1: try Backdrop.write(renderer, to: URL(fileURLWithPath: args[1]))
 case "film" where args.count > 1: try Film.shoot(renderer, to: URL(fileURLWithPath: args[1]))
 default:
-    print("usage: catshot sheet <out.png> [options] | icon <folder> | film <folder> | bench")
+    print("usage: catshot sheet <out.png> [options] | icon <folder> | film <folder> | backdrop <folder> | bench")
 }

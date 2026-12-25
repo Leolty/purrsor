@@ -23,7 +23,7 @@ import CatKit
             shortcut = HotKey { stage.set(.byHand, !stage.isPausedByHand) }
         } catch {
             let alert = NSAlert()
-            alert.messageText = "Pouncer can’t draw the cat on this Mac"
+            alert.messageText = "Cat Cat Cursor can’t draw the cat on this Mac"
             alert.informativeText = "It needs a graphics processor that supports Metal. Your normal pointer has not been changed.\n\n\(error.localizedDescription)"
             alert.runModal()
             NSApp.terminate(nil)

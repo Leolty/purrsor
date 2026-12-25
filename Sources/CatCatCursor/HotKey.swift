@@ -13,7 +13,7 @@ import Carbon.HIToolbox
             MainActor.assumeIsolated { Unmanaged<HotKey>.fromOpaque(me!).takeUnretainedValue().action() }
             return noErr
         }, 1, &type, me, &handler)
-        let id = EventHotKeyID(signature: 0x504F_554E /* POUN */, id: 1)
+        let id = EventHotKeyID(signature: 0x4361_7443 /* CatC */, id: 1)
         RegisterEventHotKey(UInt32(kVK_ANSI_P), UInt32(controlKey | optionKey | cmdKey), id, GetEventDispatcherTarget(), 0, &hotKey)
     }
 }
