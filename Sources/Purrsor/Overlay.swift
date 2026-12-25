@@ -10,6 +10,8 @@ import QuartzCore
     /// Everything the overlays need to show one frame. Positions are global, in points, with y pointing down.
     struct Scene {
         var cat: CatFrame
+        /// Room for it in any pose, in cat units from the ground point.
+        var box: CGRect
         var ground: CGPoint
         /// Points per cat unit now, and the largest it can get at the chosen size.
         var scale: CGFloat, largest: CGFloat
@@ -30,7 +32,7 @@ import QuartzCore
     private let root = CALayer(), cat = CALayer(), effects = CALayer(), laser = CALayer(), picture = CALayer()
     private var catPages: Pages?, effectPages: [Clip: Pages] = [:]
     private var drawnEffect: (clip: Clip, time: CFTimeInterval)?
-    private var largest: CGFloat = 0, drawnLaser: (look: Laser, size: CGFloat)?
+    private var largest: CGFloat = 0, box = CGRect.zero, drawnLaser: (look: Laser, size: CGFloat)?
 
     init(screen: NSScreen, display: CGDirectDisplayID, renderer: CatRenderer) {
         self.display = display
@@ -74,7 +76,7 @@ import QuartzCore
 
     /// Call inside a transaction with actions disabled.
     func show(_ scene: Scene) {
-        if scene.largest != largest { resize(scene.largest) }
+        if scene.largest != largest || scene.box != box { resize(scene.largest, scene.box) }
         let g = CGPoint(x: scene.ground.x - bounds.minX, y: scene.ground.y - bounds.minY)
         let p = CGPoint(x: scene.pointer.x - bounds.minX, y: scene.pointer.y - bounds.minY)
 
@@ -113,9 +115,10 @@ import QuartzCore
         laser.bounds.size = CGSize(width: CGFloat(side) / pixels, height: CGFloat(side) / pixels)
     }
 
-    private func resize(_ scale: CGFloat) {
+    private func resize(_ scale: CGFloat, _ box: CGRect) {
         largest = scale
-        cat.bounds.size = CGSize(width: (CatFrame.box.width * scale).rounded(.up) + 2, height: (CatFrame.box.height * scale).rounded(.up) + 2)
+        self.box = box
+        cat.bounds.size = CGSize(width: (box.width * scale).rounded(.up) + 2, height: (box.height * scale).rounded(.up) + 2)
         catPages = Pages(width: Int(cat.bounds.width * pixels), height: Int(cat.bounds.height * pixels), device: renderer.device)
         effectPages = [:]
         drawnEffect = nil
@@ -133,13 +136,13 @@ import QuartzCore
     }
 
     private func drawCat(_ scene: Scene, at g: CGPoint) {
-        cat.isHidden = scene.opacity < 0.01 || !isOnScreen(CatFrame.box, scene.scale, at: g)
+        cat.isHidden = scene.opacity < 0.01 || !isOnScreen(box, scene.scale, at: g)
         guard !cat.isHidden, let pages = catPages else { return }
         cat.opacity = scene.opacity
-        let origin = settle(cat, box: CatFrame.box, at: g), s = scene.scale * pixels
+        let origin = settle(cat, box: box, at: g), s = scene.scale * pixels
         // Only the part of the layer that the cat needs at its current size has to be worked out.
         let whole = CGRect(x: 0, y: 0, width: pages.width, height: pages.height)
-        let part = CGRect(x: origin.x + CatFrame.box.minX * s, y: origin.y + CatFrame.box.minY * s, width: CatFrame.box.width * s, height: CatFrame.box.height * s).integral.intersection(whole)
+        let part = CGRect(x: origin.x + box.minX * s, y: origin.y + box.minY * s, width: box.width * s, height: box.height * s).integral.intersection(whole)
         let area = MTLScissorRect(x: Int(part.minX), y: Int(part.minY), width: Int(part.width), height: Int(part.height))
         if let picture = pages.draw(.init(scene.cat, scale: Float(s), origin: Vec2(Float(origin.x), Float(origin.y)), area: area), with: renderer) { cat.contents = picture }
     }

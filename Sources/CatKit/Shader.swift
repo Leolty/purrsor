@@ -120,15 +120,17 @@ enum ShaderSource {
         return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
     }
 
-    // Which part a point on the surface belongs to, and how far along that part it is.
-    struct Place { int part; int limb; float along; };
+    // Which part a point on the surface belongs to, and how far along that part it is. For soft edges also: how far it is from belonging to a leg, and how far along that leg it is.
+    struct Place { int part; int limb; float along; float off; float shin; };
     constant int kHead = 0, kBody = 1, kLeg = 2, kTail = 3;  // as in Look.Patch.Part
 
     static Place place(float3 p, float3 h, constant float4 *U) {
         float dh = head(h, U), db = torso(p, U), dt = tail(p, U), dl = 9.0;
         int limb = 0;
         for (int i = 0; i < 4; i++) { float q = leg(p, U + S_legs + i * 4); if (q < dl) { dl = q; limb = i; } }
-        float nearest = min(min(dh, db), min(dt, dl));
+        float others = min(min(dh, db), dt), nearest = min(others, dl), off = max(dl - others, 0.03 - db);
+        float3 a = U[S_legs + limb * 4 + 1].xyz, c = U[S_legs + limb * 4 + 2].xyz;
+        float shin = dot(p - a, c - a) / dot(c - a, c - a);
         if (dt <= nearest + 0.004) {
             float best = 9.0, at = 0.0;
             for (int i = 0; i < 12; i++) {
@@ -136,13 +138,10 @@ enum ShaderSource {
                 float t = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0), q = length(pa - ba * t);
                 if (q < best) { best = q; at = (float(i) + t) / 12.0; }
             }
-            return { kTail, 0, at };
+            return { kTail, 0, at, off, shin };
         }
-        if (dl <= nearest + 0.004 && db > 0.03) {
-            float3 a = U[S_legs + limb * 4 + 1].xyz, c = U[S_legs + limb * 4 + 2].xyz;
-            return { kLeg, limb, dot(p - a, c - a) / dot(c - a, c - a) };
-        }
-        return { dh < db + 0.02 ? kHead : kBody, 0, 0.0 };
+        if (dl <= nearest + 0.004 && db > 0.03) return { kLeg, limb, shin, off, shin };
+        return { dh < db + 0.02 ? kHead : kBody, 0, 0.0, off, shin };
     }
 
     // A point in the body's own frame.
@@ -188,9 +187,11 @@ enum ShaderSource {
     static float3 patched(float3 c, Place at, float3 p, float3 h, float px, constant float4 *U) {
         for (int i = 0; i < int(U[S_border].w); i++) {
             float4 where = U[S_patches + i * 3];
-            if (int(where.w) != at.part) continue;
+            int part = int(where.w);
+            if (part != at.part && part != kLeg) continue;
             float d;
-            if (at.part == kLeg || at.part == kTail) d = (where.x - at.along) * 0.3;
+            if (part == kLeg) d = max((where.x - at.shin) * 0.3, at.off);
+            else if (part == kTail) d = (where.x - at.along) * 0.3;
             else {
                 float3 q = at.part == kHead ? h : toBody(p, U);
                 d = ellipsoid(float3(q.x, abs(q.y), q.z) - where.xyz, U[S_patches + i * 3 + 1].xyz);
@@ -203,7 +204,7 @@ enum ShaderSource {
     // Eyes, mouth and loading spinner, painted on the front of the head.
     static float3 face(float3 c, float3 h, float px, constant float4 *U) {
         float open = U[S_face].x, mouth = U[S_face].y;
-        float R = U[S_marks].w, W = 0.0205 + max(0.0, px - 0.0125) * 0.35;
+        float R = U[S_marks].w, W = 0.0205 + max(0.0, px - 0.0125) * 0.35, k = R / 0.1155;  // the other eyes are drawn to go with ones of this radius
         float3 ink = U[S_eyeLines].xyz;
         float s = h.y >= 0.0 ? 1.0 : -1.0;
         float2 q = float2(abs(h.y) - U[S_eyeRing].w, h.z - U[S_eyeInside].w);
@@ -212,8 +213,8 @@ enum ShaderSource {
             float a = atan2(q.y, q.x) / 6.28318, d = abs(fract(r / 0.047 - a * s) - 0.5) * 0.047 - 0.0125;
             c = mix(c, ink, inside(d, px) * (1.0 - smoothstep(R + 0.012 - px, R + 0.012 + px, r)));
         } else if (U[S_face].z > 0.5) {  // smiling
-            float2 e = q + float2(0.0, 0.045);
-            float a = atan2(e.x, e.y), d = abs(length(e) - 0.105) - W * 1.25;
+            float2 e = q + float2(0.0, 0.045 * k);
+            float a = atan2(e.x, e.y), d = abs(length(e) - 0.105 * k) - W * 1.25;
             c = mix(c, ink, inside(d, px) * (1.0 - smoothstep(-0.06, 0.06, abs(a) - 1.25)));
         } else if (open > 0.12) {
             float lid = mix(-R * 0.62, R + 0.05, open), d = max(r - R, q.y - lid);
@@ -223,8 +224,8 @@ enum ShaderSource {
                 c = mix(c, U[S_eyeRing].xyz, inside(abs(d) - W, px));
             }
         } else {  // closed
-            float2 e = q - float2(0.0, 0.055);
-            float a = atan2(e.x, -e.y), d = abs(length(e) - 0.125) - W * 1.05;
+            float2 e = q - float2(0.0, 0.055 * k);
+            float a = atan2(e.x, -e.y), d = abs(length(e) - 0.125 * k) - W * 1.05;
             c = mix(c, ink, inside(d, px) * (1.0 - smoothstep(-0.05, 0.05, abs(a) - 0.92)));
         }
         if (mouth > 0.05) {
@@ -307,7 +308,7 @@ enum ShaderSource {
         float2 off = sp - U[S_bound].xy;
         float reach = U[S_bound].w, away = length(off), margin = ring + 0.09;
         bool hit = false;
-        float3 p = float3(sp, 0.0);
+        float3 p = float3(sp, 0.0), closest = p;
         if (away < reach + margin) {
             float half_ = sqrt(max(reach * reach - away * away, 0.01)), end = U[S_bound].z - half_;
             p.z = U[S_bound].z + half_;
@@ -315,7 +316,7 @@ enum ShaderSource {
                 float far = bounds(p, U) - margin;
                 if (far > 0.0) { p.z -= far + 0.02; last = 1e3; if (p.z < end) break; continue; }
                 float d = map(p, U);
-                nearest = min(nearest, d);
+                if (d < nearest) { nearest = d; closest = p; }
                 if (d > last && last < passed) { passed = last; passedDepth = lastDepth; }
                 last = d; lastDepth = p.z;
                 if (d < 0.0012) { hit = true; break; }
@@ -324,12 +325,24 @@ enum ShaderSource {
             }
         }
 
+        // The steps may have missed the closest point by a little. In a large picture that would show as bumps where the outline ends.
+        if (!hit && px < 0.009 && nearest > ring - px && nearest < ring + px + 0.006) {
+            float h = 0.04;
+            for (int i = 0; i < 4; i++, h *= 0.5) {
+                float3 q = float3(sp, closest.z + h), r = float3(sp, closest.z - h);
+                float a = map(q, U), b = map(r, U);
+                if (a < nearest) { nearest = a; closest = q; }
+                if (b < nearest) { nearest = b; closest = r; }
+            }
+        }
+
         float shadow = groundShadow(sp, U) * U[S_style].y;
-        float outline = hit ? 1.0 : 1.0 - smoothstep(ring - px * 0.7, ring + px * 0.7, nearest);
+        float outline = hit ? 1.0 : ring < 0.002 ? 0.0 : 1.0 - smoothstep(ring - px * 0.7, ring + px * 0.7, nearest);
         float4 result = float4(U[S_border].xyz * outline, outline);
         result.a += shadow * (1.0 - outline);
         float cover = hit ? 1.0 : 1.0 - smoothstep(0.0, px * 1.2, nearest);
         if (cover <= 0.0) return result;
+        if (!hit) p = closest;  // the edge has the color of what it belongs to, not of what is behind
 
         float3 h = toHead(p, U), color = U[S_fur].xyz;
         if (U[S_fur].w > 0.5 || U[S_border].w > 0.5) {

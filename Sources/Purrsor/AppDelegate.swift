@@ -9,6 +9,9 @@ import CatKit
     private var shortcut: HotKey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEBUG
+        if let folder = ProcessInfo.processInfo.environment["CAT_PAGES"] { photograph(to: folder); return }
+        #endif
         // A second copy would hide the pointer a second time. Bring the first one forward instead.
         let others = Bundle.main.bundleIdentifier.map(NSRunningApplication.runningApplications(withBundleIdentifier:)) ?? []
         if let other = others.first(where: { $0 != .current }) {
@@ -19,10 +22,11 @@ import CatKit
         do {
             let stage = try Stage(preferences: preferences)
             self.stage = stage
-            menu = StatusMenu(stage: stage, preferences: preferences) { [weak self] in self?.openHome() }
+            menu = StatusMenu(stage: stage, preferences: preferences) { [weak self] in self?.openHome($0) }
+            NSApp.mainMenu = MainMenu.make { [weak self] in self?.openHome($0) }
             shortcut = HotKey { stage.set(.byHand, !stage.isPausedByHand) }
             #if DEBUG
-            Rehearsal.extras = ["home": openHome, "about": About.show, "menu": { [weak self] in self?.menu?.showBriefly() }, "pause": { stage.set(.byHand, !stage.isPausedByHand) }, "grab": { stage.rehearse(holding: true) }, "drop": { stage.rehearse(holding: false) }]
+            Rehearsal.extras = ["home": { [weak self] in self?.openHome(.tricks) }, "look": { [weak self] in self?.openHome(.look) }, "settings": { [weak self] in self?.openHome(.settings) }, "close": { NSApp.keyWindow?.performClose(nil) }, "about": About.show, "menu": { [weak self] in self?.menu?.showBriefly() }, "pause": { stage.set(.byHand, !stage.isPausedByHand) }, "grab": { stage.rehearse(holding: true) }, "drop": { stage.rehearse(holding: false) }]
             #endif
         } catch {
             let alert = NSAlert()
@@ -32,10 +36,14 @@ import CatKit
             NSApp.terminate(nil)
             return
         }
-        if !preferences.welcomed {
-            preferences.welcomed = true
-            openHome()
-        }
+        // Whoever opens an app wants to see it. At login nobody has asked for a window.
+        if !Self.wasOpenedAtLogin { openHome() }
+    }
+
+    /// macOS says so in the message that opens the app.
+    private static var wasOpenedAtLogin: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.eventID == AEEventID(kAEOpenApplication) && event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
     }
 
     /// Opening the app again while it is running shows the window.
@@ -44,11 +52,28 @@ import CatKit
         return false
     }
 
+    #if DEBUG
+    /// With CAT_PAGES set to a folder, saves pictures of the window's pages there and quits. It leaves the pointer and everyone's settings alone.
+    private func photograph(to folder: String) {
+        let suite = "io.github.leolty.purrsor.pages", store = UserDefaults(suiteName: suite)!
+        store.removePersistentDomain(forName: suite)
+        let preferences = Preferences(store: store)
+        guard let stage = try? Stage(preferences: preferences, isPaused: true) else { exit(1) }
+        self.stage = stage
+        home = HomeWindow(stage: stage, preferences: preferences)
+        home?.photograph(to: folder) { page in
+            if ProcessInfo.processInfo.environment["CAT_CHANGED"] == nil { return }
+            if page == .look { preferences.choose(.orange); preferences.taste.pattern = .socks; preferences.taste[.ears] = 1.3; preferences.taste[.eyes] = 1.24 }
+            if page == .settings { preferences.pausedApps = ["com.apple.Safari", "com.apple.Preview"] }
+        }
+    }
+    #endif
+
     func applicationWillTerminate(_ notification: Notification) { stage?.stop() }
 
-    private func openHome() {
+    private func openHome(_ page: HomeWindow.Page? = nil) {
         guard let stage else { return }
         if home == nil { home = HomeWindow(stage: stage, preferences: preferences) }
-        home?.open()
+        home?.open(page)
     }
 }

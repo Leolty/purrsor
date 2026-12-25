@@ -57,6 +57,8 @@ import CatKit
         p.backgroundColor = .clear
         p.hasShadow = false
         p.hidesOnDeactivate = false
+        p.canHide = false
+        p.isExcludedFromWindowsMenu = true
         p.isReleasedWhenClosed = false
         p.animationBehavior = .none
         return p

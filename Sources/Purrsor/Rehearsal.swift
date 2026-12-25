@@ -107,15 +107,17 @@ import CatKit
         return CGPoint(x: a[1] + (b[1] - a[1]) * t, y: a[2] + (b[2] - a[2]) * t)
     }
 
-    /// Saves pictures of this app's own windows. Apps may look at their own windows without a permission.
     private func save(_ name: String) {
+        for w in NSApp.windows where w.isVisible { Self.save(w, as: "\(script.out)/\(name)-\(w.windowNumber).png") }
+    }
+
+    /// Saves a picture of one of this app's own windows. Apps may look at those without a permission.
+    static func save(_ window: NSWindow, as file: String) {
         typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { print("no capture function"); return }
         let capture = unsafeBitCast(symbol, to: Capture.self)
-        for w in NSApp.windows where w.isVisible {
-            guard let id = UInt32(exactly: w.windowNumber), let image = capture(.null, 8 /* this window */, id, 1 /* without its frame */)?.takeRetainedValue() else { print("no picture of", w); continue }
-            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(script.out)/\(name)-\(w.windowNumber).png"))
-        }
+        guard let id = UInt32(exactly: window.windowNumber), let image = capture(.null, 8 /* this window */, id, 1 /* without its frame */)?.takeRetainedValue() else { print("no picture of", window); return }
+        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
     }
 }
 #endif

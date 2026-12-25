@@ -22,6 +22,8 @@ public struct Proportions: Hashable, Sendable {
 
     /// Radius at the root and tip, and how quickly it narrows.
     public var tail = Vec3(0.111, 0.042, 0.69)
+    /// The poses say how long the tail is and how round the body. These make all of them longer or rounder at once.
+    public var tailLength: Float = 1, girth: Float = 1
 
     /// How softly parts flow into each other: jaw into skull, ears into skull, head into neck, back of the head into back.
     public var headBlend = Vec4(0.03, 0.10, 0.227, 0.109)

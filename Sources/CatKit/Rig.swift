@@ -54,7 +54,7 @@ public struct Skeleton {
         for i in 0..<Skeleton.tailSegments {
             let t = Float(i) / Float(Skeleton.tailSegments - 1)
             let a = radians(lerp(p[.tailRoot], p[.tailTip], t)), b = radians(lerp(p[.tailSide], p[.tailCurl], t))
-            q += Vec3(cos(a) * cos(b), sin(b), sin(a) * cos(b)) * (p[.tailLength] / Float(Skeleton.tailSegments))
+            q += Vec3(cos(a) * cos(b), sin(b), sin(a) * cos(b)) * (p[.tailLength] * build.tailLength / Float(Skeleton.tailSegments))
             joints.append(place(q))
         }
         tail = joints

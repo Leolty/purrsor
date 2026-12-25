@@ -11,7 +11,10 @@ import Foundation
 
     private let store: UserDefaults
 
-    @Published var pet: Pet { didSet { store.set(pet.id, forKey: "coat") } }  // all characters were cats when this key got its name
+    /// Who is after the pointer, with everything that was changed about them.
+    @Published private(set) var pet: Pet
+    /// What was changed about each character. They keep it while another one is chosen.
+    private var tastes: [String: Taste] { didSet { store.set(try? JSONEncoder().encode(tastes), forKey: "tastes") } }
     @Published var size: Double { didSet { store.set(size, forKey: "size") } }
     @Published var sounds: Bool { didSet { store.set(sounds, forKey: "sounds") } }
     @Published var naps: Bool { didSet { store.set(naps, forKey: "naps") } }
@@ -20,11 +23,12 @@ import Foundation
     @Published var dot: Dot { didSet { store.set(dot.rawValue, forKey: "dot") } }
     /// Apps in which the normal pointer is used.
     @Published var pausedApps: Set<String> { didSet { store.set(pausedApps.sorted(), forKey: "pausedApps") } }
-    @Published var welcomed: Bool { didSet { store.set(welcomed, forKey: "welcomed") } }
 
     init(store: UserDefaults = .standard) {
         self.store = store
-        pet = Pet.named(store.string(forKey: "coat"))
+        let character = Pet.named(store.string(forKey: "coat")), changes = store.data(forKey: "tastes").flatMap { try? JSONDecoder().decode([String: Taste].self, from: $0) } ?? [:]
+        tastes = changes
+        pet = character.with(changes[character.id] ?? Taste())
         size = (store.object(forKey: "size") as? Double).map { min(max($0, Self.sizes.lowerBound), Self.sizes.upperBound) } ?? 1
         sounds = store.object(forKey: "sounds") as? Bool ?? true
         naps = store.object(forKey: "naps") as? Bool ?? true
@@ -32,6 +36,19 @@ import Foundation
         yarn = store.bool(forKey: "yarn")
         dot = store.string(forKey: "dot").flatMap(Dot.init) ?? .always
         pausedApps = Set(store.stringArray(forKey: "pausedApps") ?? [])
-        welcomed = store.bool(forKey: "welcomed")
+    }
+
+    /// A character the way it was left the last time.
+    func dressed(_ character: Pet) -> Pet { Pet.named(character.id).with(tastes[character.id] ?? Taste()) }
+
+    func choose(_ character: Pet) {
+        store.set(character.id, forKey: "coat")  // all characters were cats when this key got its name
+        pet = dressed(character)
+    }
+
+    /// What was changed about the present character.
+    var taste: Taste {
+        get { tastes[pet.id] ?? Taste() }
+        set { tastes[pet.id] = newValue == Taste() ? nil : newValue; pet = dressed(pet) }
     }
 }

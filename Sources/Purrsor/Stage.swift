@@ -44,8 +44,10 @@ import QuartzCore
     private var subscriptions: Set<AnyCancellable> = []
     private var tokens: [NSObjectProtocol] = []
 
-    init(preferences: Preferences) throws {
+    /// - Parameter isPaused: starts with the normal pointer, for looking at the window alone.
+    init(preferences: Preferences, isPaused: Bool = false) throws {
         self.preferences = preferences
+        if isPaused { pauses = [.byHand] }
         renderer = try CatRenderer()
         at = CGEvent(source: nil)?.location ?? .zero
         cat = Cat(at: Vec2(Float(at.x), Float(at.y)))
@@ -133,7 +135,7 @@ import QuartzCore
     }
 
     private func applyPreferences() {
-        cat.pet = preferences.pet
+        dress()
         sounds.pet = preferences.pet
         cat.size = Float(preferences.size)
         cat.naps = preferences.naps
@@ -148,6 +150,23 @@ import QuartzCore
             yarn = nil
         }
         checkFrontApp()
+    }
+
+    private var isMeasuring = false
+    /// Gives the cat the chosen look. A new shape has to be measured first, which would cost a few frames, so that happens in the background.
+    private func dress() {
+        let pet = preferences.pet
+        guard pet != cat.pet, !isMeasuring else { return }
+        if pet.shape == cat.pet.shape { cat.pet = pet; return }
+        isMeasuring = true
+        Task.detached(priority: .userInitiated) {
+            _ = Berth.of(pet)
+            await MainActor.run { [weak self] in
+                self?.isMeasuring = false
+                self?.cat.pet = pet
+                self?.dress()  // it may have changed again in the meantime
+            }
+        }
     }
 
     // MARK: Displays
@@ -324,7 +343,7 @@ import QuartzCore
         // Whoever has turned the dot off still has to see what it turns into over text or at the edge of a window.
         let seen = max(dot, laser[.beam], laser[.picture], preferences.dot == .never ? 0 : laser[.target])
         let largest = max(CGFloat(cat.scale), CGFloat(Cat.standardScale) * preferences.size) * 1.02
-        let scene = Overlay.Scene(cat: cat.frame, ground: CGPoint(x: CGFloat(cat.position.x), y: CGFloat(cat.position.y)), scale: CGFloat(cat.scale), largest: largest,
+        let scene = Overlay.Scene(cat: cat.frame, box: cat.box, ground: CGPoint(x: CGFloat(cat.position.x), y: CGFloat(cat.position.y)), scale: CGFloat(cat.scale), largest: largest,
                                   effect: effect, opacity: catOpacity, pointer: p, laser: laser, laserSize: pointer.size, laserOpacity: laserOpacity * seen, picture: picture)
         overlays.forEach { $0.show(scene) }
     }

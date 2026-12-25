@@ -9,10 +9,10 @@ import CatKit
 
     var pet: Pet? {
         didSet {
-            guard let pet, pet != oldValue else { return }
+            guard let pet, pet.id != oldValue?.id else { return }
             Task.detached(priority: .utility) {
                 let calls = (1...4).map { Voice.wav(pet.call($0)) }, purrs = [Voice.wav(pet.purr(1))]
-                await MainActor.run { [weak self] in if self?.pet == pet { self?.calls = calls; self?.purrs = purrs } }
+                await MainActor.run { [weak self] in if self?.pet?.id == pet.id { self?.calls = calls; self?.purrs = purrs } }
             }
         }
     }

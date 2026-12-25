@@ -21,7 +21,7 @@ public struct CatFrame {
 
     /// Fills the shader's uniform block. `scale` is pixels per cat unit, `origin` the ground point in pixels.
     func uniforms(scale: Float, origin: Vec2) -> [Vec4] {
-        let build = pet.build, look = pet.look, s = Skeleton(pose, build), p = pose, m = Camera.basis(heading: heading)
+        let build = pet.build, look = pet.look, s = Skeleton(pose, build), p = pose, m = Camera.basis(heading: heading), hips = p[.pelvisR] * build.girth, chest = p[.chestR] * build.girth
         var u = [Vec4](repeating: .zero, count: Slot.count.rawValue)
         func at(_ v: Vec3, _ r: Float) -> Vec4 { Vec4(m * v, r) }
         /// Sphere around a run of joints that are already in place.
@@ -33,13 +33,13 @@ public struct CatFrame {
         }
         u[Slot.view.rawValue] = Vec4(origin.x, origin.y, 1 / scale, 0)
         u[Slot.face.rawValue] = Vec4(p[.eyes], p[.mouth], p[.happy], p[.dizzy])
-        u[Slot.style.rawValue] = Vec4(CatFrame.outline, 0.26, spinner ?? -1, p[.ball])
+        u[Slot.style.rawValue] = Vec4(look.outline, 0.26, spinner ?? -1, p[.ball])
         u[Slot.up.rawValue] = Vec4(Camera.ground(Vec3(0, 0, 1)), 0)
         u[Slot.light.rawValue] = Vec4(simd_normalize(Camera.ground(Vec3(-0.24, 0.05, 1))), 0)
         let spine = Slot.spine.rawValue
-        u[spine] = at(s.pelvis, p[.pelvisR])
-        u[spine + 1] = at(s.mid, (p[.pelvisR] + p[.chestR]) / 2 + (p[.ball] > 0.5 ? 0 : build.belly.y))
-        u[spine + 2] = at(s.chest, p[.chestR])
+        u[spine] = at(s.pelvis, hips)
+        u[spine + 1] = at(s.mid, (hips + chest) / 2 + (p[.ball] > 0.5 ? 0 : build.belly.y))
+        u[spine + 2] = at(s.chest, chest)
         for (i, l) in s.legs.enumerated() { for (j, v) in [l.hip, l.knee, l.foot, l.toe].enumerated() { u[Slot.legs.rawValue + i * 4 + j] = at(v, build.leg[j]) } }
         for (i, e) in s.ears.enumerated() { u[Slot.ears.rawValue + i * 2] = Vec4(e.root, build.earShape.x); u[Slot.ears.rawValue + i * 2 + 1] = Vec4(e.tip, build.earShape.y) }
         for (i, t) in s.tail.enumerated() { u[Slot.tail.rawValue + i] = at(t, lerp(build.tail.x, build.tail.y, pow(Float(i) / 12, build.tail.z))) }
@@ -60,8 +60,8 @@ public struct CatFrame {
         u[Slot.earShape.rawValue] = build.earShape
         u[Slot.headBlend.rawValue] = build.headBlend
         u[Slot.bodyBlend.rawValue] = Vec4(build.bodyBlend, 0)
-        let patches = look.patches.prefix(Look.mostPatches)
-        u[Slot.fur.rawValue] = Vec4(look.fur, look.pattern.rawValue)
+        let patches = look.allPatches.prefix(Look.mostPatches)
+        u[Slot.fur.rawValue] = Vec4(look.fur, look.pattern == .tabby ? 1 : 0)
         u[Slot.marks.rawValue] = Vec4(look.marks, look.eyes.radius)
         u[Slot.folds.rawValue] = Vec4(look.folds, look.eyes.inside == nil ? 0 : 1)
         u[Slot.border.rawValue] = Vec4(look.border, Float(patches.count))

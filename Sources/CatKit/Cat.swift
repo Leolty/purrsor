@@ -419,6 +419,9 @@ public struct Cat {
 
     // MARK: Drawing
 
+    /// Room for the picture in any pose, in cat units from the ground point, with y pointing down.
+    public var box: CGRect { berth.box }
+
     public var frame: CatFrame {
         CatFrame(pose: shown, heading: facing.x, pet: pet, spinner: isLoading ? fract(floor(clock * 10) / 8) : nil)
     }

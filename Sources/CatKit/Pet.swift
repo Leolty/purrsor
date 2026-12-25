@@ -3,7 +3,7 @@ import simd
 /// Someone who can be after the pointer: what they are called, how they are painted and built, how they move and what they sound like.
 ///
 /// To add a character, describe it at the end of this file and put it into `all`. The menu, the home window, the settings and the tests take it from there. The guide is in docs/characters.md.
-public struct Pet: Identifiable, Equatable, Sendable {
+public struct Pet: Identifiable, Hashable, Sendable {
     /// Kept in people's settings, so it must stay the same once it has been released.
     public let id: String
     /// As it appears in the menu.
@@ -25,18 +25,20 @@ public struct Pet: Identifiable, Equatable, Sendable {
         self.poses = poses; self.call = call; self.purr = purr
     }
 
-    public static func == (a: Pet, b: Pet) -> Bool { a.id == b.id && a.build == b.build && a.look == b.look }
+    public static func == (a: Pet, b: Pet) -> Bool { a.shape == b.shape && a.look == b.look }
+    public func hash(into h: inout Hasher) { h.combine(shape); h.combine(look) }
 
     /// Everything that decides how much room someone takes up.
-    struct Shape: Hashable { let id: String, build: Proportions }
-    var shape: Shape { Shape(id: id, build: build) }
+    public struct Shape: Hashable, Sendable { let id: String, build: Proportions, outline: Float }
+    public var shape: Shape { Shape(id: id, build: build, outline: look.outline) }
 }
 
 /// How a character is painted. Colors are red, green and blue from 0 to 1, as they appear on the screen.
-public struct Look: Equatable, Sendable {
-    public enum Pattern: Float, Sendable { case plain, tabby }
+public struct Look: Hashable, Sendable {
+    /// `socks` stands for paws, chest and tip of the tail in another color.
+    public enum Pattern: String, Codable, CaseIterable, Sendable { case plain, tabby, socks }
 
-    public struct Eyes: Equatable, Sendable {
+    public struct Eyes: Hashable, Sendable {
         /// The line around an open eye, and what is inside it. Without the latter the fur shows.
         public var ring: Vec3, inside: Vec3?
         /// The lines that closed, smiling and dizzy eyes are made of.
@@ -51,7 +53,7 @@ public struct Look: Equatable, Sendable {
     }
 
     /// An area in another color, such as a white belly, a black nose or the tip of a tail.
-    public struct Patch: Equatable, Sendable {
+    public struct Patch: Hashable, Sendable {
         public enum Part: Float, Sendable { case head, body, legs, tail }
         public var part: Part
         /// On the head and the body, an egg by its middle and its radii: forward, left, up. What is on the left is on the right as well.
@@ -72,15 +74,15 @@ public struct Look: Equatable, Sendable {
     public var patches: [Patch]
     /// Thin lines where one part passes in front of another. They should stand out from the fur, but not by much.
     public var folds: Vec3
-    /// The outline that sets the character off from whatever is behind it.
-    public var border: Vec3
+    /// The outline that sets the character off from whatever is behind it, and how wide it is in cat units.
+    public var border: Vec3, outline: Float
     public var eyes: Eyes
     /// How far the mouth is below the middle of the face.
     public var mouth: Float
 
-    public init(fur: Vec3, pattern: Pattern = .plain, marks: Vec3 = .zero, patches: [Patch] = [], folds: Vec3, border: Vec3 = Vec3(0.957, 0.957, 0.949), eyes: Eyes, mouth: Float = 0.135) {
+    public init(fur: Vec3, pattern: Pattern = .plain, marks: Vec3 = .zero, patches: [Patch] = [], folds: Vec3, border: Vec3 = Vec3(0.957, 0.957, 0.949), outline: Float = 0.075, eyes: Eyes, mouth: Float = 0.135) {
         self.fur = fur; self.pattern = pattern; self.marks = marks; self.patches = patches
-        self.folds = folds; self.border = border; self.eyes = eyes; self.mouth = mouth
+        self.folds = folds; self.border = border; self.outline = outline; self.eyes = eyes; self.mouth = mouth
     }
 }
 

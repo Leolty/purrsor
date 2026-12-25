@@ -6,13 +6,13 @@ import ServiceManagement
 @MainActor final class StatusMenu: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let stage: Stage, preferences: Preferences
-    private let openHome: () -> Void
+    private let open: (HomeWindow.Page?) -> Void
     private var watch: Any?
 
-    init(stage: Stage, preferences: Preferences, openHome: @escaping () -> Void) {
+    init(stage: Stage, preferences: Preferences, open: @escaping (HomeWindow.Page?) -> Void) {
         self.stage = stage
         self.preferences = preferences
-        self.openHome = openHome
+        self.open = open
         super.init()
         let menu = NSMenu()
         menu.delegate = self
@@ -39,16 +39,7 @@ import ServiceManagement
 
     // MARK: Building the menu
 
-    private final class Item: NSMenuItem {
-        private var run: (() -> Void)?
-        convenience init(_ title: String, on: Bool = false, _ run: @escaping () -> Void) {
-            self.init(title: title, action: #selector(fire), keyEquivalent: "")
-            self.run = run
-            target = self
-            state = on ? .on : .off
-        }
-        @objc private func fire() { run?() }
-    }
+    private typealias Item = MainMenu.Item
 
     private func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
         let parent = NSMenuItem(title: title, action: nil, keyEquivalent: "")
@@ -58,7 +49,7 @@ import ServiceManagement
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        let p = preferences, stage = stage
+        let p = preferences, stage = stage, open = open
         menu.removeAllItems()
 
         let pause = Item(stage.isPausedByHand ? "Bring the Cat Back" : "Use the Normal Pointer") { stage.set(.byHand, !stage.isPausedByHand) }
@@ -70,7 +61,7 @@ import ServiceManagement
             menu.addItem(Item("Always Use It in \(front.localizedName ?? id)", on: isOn) { if isOn { p.pausedApps.remove(id) } else { p.pausedApps.insert(id) } })
         }
         menu.addItem(.separator())
-        menu.addItem(submenu("Character", Pet.all.map { pet in Item(pet.name, on: p.pet == pet) { p.pet = pet } }))
+        menu.addItem(submenu("Character", Pet.all.map { pet in Item(pet.name, on: p.pet.id == pet.id) { p.choose(pet) } } + [.separator(), Item("Change Its Look…") { open(.look) }]))
         menu.addItem(submenu("Size", [0.5, 0.75, 1, 1.5, 2].map { size in Item("\(Int(size * 100))%", on: abs(p.size - size) < 0.01) { p.size = size } }))
         menu.addItem(submenu("Red Dot", [
             Item("Always", on: p.dot == .always) { p.dot = .always }, Item("Only When the Cat Is Away", on: p.dot == .automatic) { p.dot = .automatic }, Item("Never", on: p.dot == .never) { p.dot = .never },
@@ -80,7 +71,8 @@ import ServiceManagement
         menu.addItem(Item("Hide While Typing", on: p.hidesWhileTyping) { p.hidesWhileTyping.toggle() })
         menu.addItem(Item("Ball of Yarn", on: p.yarn) { p.yarn.toggle() })
         menu.addItem(.separator())
-        menu.addItem(Item("Show Tricks and Settings…", openHome))
+        menu.addItem(Item("Open Purrsor…") { open(nil) })
+        menu.addItem(Item("Settings…", key: ",") { open(.settings) })
         menu.addItem(Item("Open at Login", on: LoginItem.isOn) { LoginItem.isOn.toggle() })
         menu.addItem(Item("Check for Updates…") { Task { await Updates.check() } })
         menu.addItem(Item("About Purrsor") { About.show() })
@@ -136,8 +128,10 @@ import ServiceManagement
 @MainActor enum Updates {
     private struct Release: Decodable { let tag_name: String, html_url: URL }
 
+    static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "test"
+
     static func check() async {
-        let alert = NSAlert(), current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
+        let alert = NSAlert(), current = version
         do {
             var request = URLRequest(url: URL(string: "https://api.github.com/repos/Leolty/purrsor/releases/latest")!, timeoutInterval: 15)
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")

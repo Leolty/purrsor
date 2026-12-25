@@ -12,6 +12,8 @@ public struct Berth: Sendable {
 
     /// How far the picture reaches above the feet, and away from the pointer, while the character waits.
     let height: Float, back: Float
+    /// Room for the character and its shadow in any pose, in cat units from the ground point, with y pointing down.
+    let box: CGRect
     /// Standing or walking, for every heading one row of directions.
     private let standing: [Vec3]
     /// Running straight at the pointer.
@@ -61,6 +63,26 @@ public struct Berth: Sendable {
         let poses = [Clip.idle, .sit, .sleep].flatMap { clip in phases.map { outline(clip, $0, Cat.restHeading) } }
         height = poses.map { $0.reach(Vec2(0, -1)) }.max() ?? 2
         back = poses.map { $0.reach(Vec2(1, 0)) }.max() ?? 1
+        // As much larger than the cat's as the character sticks out further than the cat does.
+        let mine = pet.shape == Pet.black.shape ? Berth.cat : Berth.extent(pet), cat = Berth.cat, more = simd_max(mine - cat, .zero)
+        let b = CatFrame.box, rightward = max(more.z, more.y * 0.4)  // a taller one casts a longer shadow
+        box = CGRect(x: b.minX - CGFloat(more.x), y: b.minY - CGFloat(more.y), width: b.width + CGFloat(more.x + rightward), height: b.height + CGFloat(more.y + more.w))
+    }
+
+    private static let cat = extent(.black)
+
+    /// How far the picture of someone reaches to the left, up, to the right and down from the feet, whatever they do.
+    static func extent(_ pet: Pet) -> Vec4 {
+        var most = Vec4.zero
+        for heading in stride(from: Float(0), to: 360, by: 30) {
+            func look(_ pose: Pose) {
+                let o = CatFrame(pose: pose, heading: heading, pet: pet).silhouette
+                most = simd_max(most, Vec4(o.reach(Vec2(-1, 0)), o.reach(Vec2(0, -1)), o.reach(Vec2(1, 0)), o.reach(Vec2(0, 1))))
+            }
+            for clip in Clip.allCases { for u in stride(from: Float(0.05), to: 1, by: 0.18) { look(pet.poses(clip, u)) } }
+            for swat in [Clip.left, .both] { look(pet.tap(swat, at: 0.25)) }
+        }
+        return most
     }
 
     private static func direction(_ i: Int) -> Vec2 {
