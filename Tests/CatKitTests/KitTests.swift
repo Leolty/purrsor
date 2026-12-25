@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import Metal
 import simd
 import Testing
 @testable import CatKit
@@ -124,7 +125,12 @@ import Testing
     /// Counts pixels that match in a drawing of the cat.
     func count(_ image: CGImage, where match: (_ r: Int, _ g: Int, _ b: Int, _ a: Int) -> Bool) -> Int {
         let d = image.dataProvider!.data! as Data
-        return stride(from: 0, to: d.count, by: 4).reduce(0) { $0 + (match(Int(d[$1 + 2]), Int(d[$1 + 1]), Int(d[$1]), Int(d[$1 + 3])) ? 1 : 0) }
+        var found = 0
+        for i in stride(from: 0, to: d.count, by: 4) {
+            let b = Int(d[i]), g = Int(d[i + 1]), r = Int(d[i + 2]), a = Int(d[i + 3])
+            if match(r, g, b, a) { found += 1 }
+        }
+        return found
     }
 
     @Test func drawsABlackCatWithAmberEyesAndALightOutline() throws {
@@ -133,6 +139,14 @@ import Testing
         #expect(count(image) { r, g, b, a in r > 200 && g > 150 && b < 90 } > 80)
         #expect(count(image) { r, g, b, a in r > 235 && g > 235 && b > 235 } > 1_200)
         #expect(count(image) { _, _, _, a in a == 0 } > 20_000)
+    }
+
+    @Test func leavesEverythingOutsideItsAreaTransparent() throws {
+        let area = MTLScissorRect(x: 50, y: 40, width: 200, height: 220)
+        let image = try CatRenderer().image(CatFrame(pose: Clip.idle.pose(at: 0)), width: 300, height: 300, scale: 80, origin: Vec2(150, 230), area: area)!
+        let clear = count(image) { _, _, _, a in a == 0 }
+        #expect(clear >= 300 * 300 - 200 * 220)
+        #expect(count(image) { _, _, _, a in a == 255 } > 6_000)
     }
 
     @Test func drawsAnOrangeCat() throws {
@@ -149,8 +163,9 @@ import Testing
                 let image = renderer.image(CatFrame(pose: clip.pose(at: u), heading: heading), width: w, height: h, scale: scale, origin: Vec2(Float(-box.minX), Float(-box.minY)) * scale)!
                 let d = image.dataProvider!.data! as Data
                 var edge = 0
-                for x in 0..<w { edge = max(edge, Int(d[x * 4 + 3]), Int(d[((h - 1) * w + x) * 4 + 3])) }
-                for y in 0..<h { edge = max(edge, Int(d[y * w * 4 + 3]), Int(d[(y * w + w - 1) * 4 + 3])) }
+                func alpha(_ x: Int, _ y: Int) -> Int { Int(d[(y * w + x) * 4 + 3]) }
+                for x in 0..<w { edge = max(edge, alpha(x, 0), alpha(x, h - 1)) }
+                for y in 0..<h { edge = max(edge, alpha(0, y), alpha(w - 1, y)) }
                 #expect(edge < 40, "\(clip) at \(u) facing \(heading) touches the edge")
             }
         }

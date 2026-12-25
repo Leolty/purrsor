@@ -131,9 +131,9 @@ public final class CatRenderer: @unchecked Sendable {
     }
 
     /// Renders to an image, for previews, icons and tests.
-    public func image(_ frame: CatFrame, width: Int, height: Int, scale: Float, origin: Vec2) -> CGImage? {
+    public func image(_ frame: CatFrame, width: Int, height: Int, scale: Float, origin: Vec2, area: MTLScissorRect? = nil) -> CGImage? {
         guard let texture = target(width, height, storage: device.hasUnifiedMemory ? .shared : .managed), let commands = queue.makeCommandBuffer() else { return nil }
-        encode([Item(frame, scale: scale, origin: origin)], to: texture, in: commands)
+        encode([Item(frame, scale: scale, origin: origin, area: area)], to: texture, in: commands)
         if !device.hasUnifiedMemory, let blit = commands.makeBlitCommandEncoder() { blit.synchronize(resource: texture); blit.endEncoding() }
         commands.commit()
         commands.waitUntilCompleted()
