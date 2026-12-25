@@ -1,0 +1,97 @@
+#if DEBUG
+import AppKit
+import CatKit
+
+/// Developer aid, left out of release builds. Drives the cat with a scripted pointer instead of the real one, which it leaves alone, and writes down what every frame did.
+///
+///     POUNCER_REHEARSAL=script.json .build/debug/Pouncer
+///
+/// The script holds `path` ([seconds, x, y], joined by straight lines), `events` ([seconds, name]), `shots` (seconds at which to save the app's own windows) and `out`, a folder.
+@MainActor final class Rehearsal {
+    static let shared: Rehearsal? = ProcessInfo.processInfo.environment["POUNCER_REHEARSAL"].flatMap(Rehearsal.init)
+
+    /// With POUNCER_LOG set, prints what the app notices.
+    static func note(_ s: @autoclosure () -> String) {
+        guard ProcessInfo.processInfo.environment["POUNCER_LOG"] != nil else { return }
+        print(String(format: "%.2f app: ", CACurrentMediaTime()) + s())
+        fflush(stdout)
+    }
+
+    private struct Script: Decodable { let path: [[Double]], events: [Event], shots: [Double], out: String; struct Event: Decodable { let at: Double, name: String } }
+    private let script: Script
+    private var start: CFTimeInterval = 0, now: Double = 0
+    private var events: ArraySlice<Script.Event>, shots: ArraySlice<Double>
+    private var log = ["t,dt,x,y,catX,catY,heading,clip,progress,dot,cost,refresh,cpu"]
+
+    private init?(file: String) {
+        guard let data = FileManager.default.contents(atPath: file), let script = try? JSONDecoder().decode(Script.self, from: data) else { return nil }
+        self.script = script
+        events = script.events[...]
+        shots = script.shots[...]
+    }
+
+    func pointer(at time: CFTimeInterval, stage: Stage) -> CGPoint {
+        if start == 0 { start = time }
+        now = time - start
+        while let e = events.first, e.at <= now {
+            events.removeFirst()
+            switch e.name {
+            case "left": stage.rehearse(.press(.left))
+            case "right": stage.rehearse(.press(.right))
+            case "both": stage.rehearse(.press(.both))
+            case "release": stage.rehearse(.release)
+            case "scroll": stage.rehearse(.scroll)
+            case "volume": stage.rehearse(.volume)
+            case "gentle": stage.rehearse(.shake(hard: false))
+            case "hard": stage.rehearse(.shake(hard: true))
+            case "load": stage.rehearse(.loading(true))
+            case "loaded": stage.rehearse(.loading(false))
+            default: break
+            }
+        }
+        let p = script.path
+        guard let i = p.firstIndex(where: { $0[0] > now }) else { return CGPoint(x: p.last![1], y: p.last![2]) }
+        guard i > 0 else { return CGPoint(x: p[0][1], y: p[0][2]) }
+        let (a, b) = (p[i - 1], p[i]), t = (now - a[0]) / (b[0] - a[0])
+        return CGPoint(x: a[1] + (b[1] - a[1]) * t, y: a[2] + (b[2] - a[2]) * t)
+    }
+
+    func record(_ link: CADisplayLink, cat: Cat, dt: Float, cost: CFTimeInterval, activity: Stage.Activity) {
+        log.append(String(format: "%.4f,%.5f,%.2f,%.2f,%.2f,%.2f,%.1f,%@,%.3f,%.2f,%.5f,%.5f,%.4f", now, dt, at.x, at.y, cat.position.x, cat.position.y, cat.heading, cat.clip.rawValue, cat.progress, cat.dot, cost, link.duration, Self.processorTime))
+        if let shot = shots.first, shot <= now {
+            shots.removeFirst()
+            DispatchQueue.main.async { self.save("shot-\(String(format: "%.2f", shot))") }
+        }
+        if now > script.path.last![0] + 0.5 {
+            try? log.joined(separator: "\n").write(toFile: script.out + "/log.csv", atomically: true, encoding: .utf8)
+            exit(0)
+        }
+    }
+
+    /// Seconds of processor time this app has used so far.
+    private static var processorTime: Double {
+        var u = rusage()
+        getrusage(RUSAGE_SELF, &u)
+        return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
+    }
+
+    private var at: CGPoint { pointerNow }
+    private var pointerNow: CGPoint {
+        let p = script.path
+        guard let i = p.firstIndex(where: { $0[0] > now }), i > 0 else { return CGPoint(x: p.last![1], y: p.last![2]) }
+        let (a, b) = (p[i - 1], p[i]), t = (now - a[0]) / (b[0] - a[0])
+        return CGPoint(x: a[1] + (b[1] - a[1]) * t, y: a[2] + (b[2] - a[2]) * t)
+    }
+
+    /// Saves pictures of this app's own windows. Apps may look at their own windows without a permission.
+    private func save(_ name: String) {
+        typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { print("no capture function"); return }
+        let capture = unsafeBitCast(symbol, to: Capture.self)
+        for w in NSApp.windows where w.isVisible {
+            guard let id = UInt32(exactly: w.windowNumber), let image = capture(.null, 8 /* this window */, id, 1 /* without its frame */)?.takeRetainedValue() else { print("no picture of", w); continue }
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(script.out)/\(name)-\(w.windowNumber).png"))
+        }
+    }
+}
+#endif
