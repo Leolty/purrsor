@@ -1,77 +1,116 @@
 import AppKit
 import CatKit
 
-/// A small window that carries the ball of yarn across the desktop. It takes clicks only while the pointer is on the ball.
+/// The ball of yarn on the desktop.
+///
+/// A window that covers the display and lets clicks through shows the ball, and only a layer inside it moves, just like the cat. That keeps dragging perfectly smooth.
+/// A small invisible window stays on top of the ball and takes the clicks, but only while the pointer is on it.
 @MainActor final class YarnWindow {
-    private final class View: NSView {
+    private final class Handle: NSView {
         var onPress: () -> Void = {}
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func mouseDown(with event: NSEvent) { onPress() }
     }
 
-    private let panel: NSPanel
+    private let canvas: NSPanel, handle: NSPanel
     private let ball = CALayer()
+    private var pages: Pages?
     private var yarn: Yarn
+    /// The display the ball is on, in global points with y pointing down.
+    private var display: CGRect
     private var pressed = false, dragged = false
     private var start = CGPoint.zero, sincePress: Float = 0
     private var batIn: Float?
-    private var drawnFor: Vec2?
-    private var pages: Pages?
+    private var drawnFor: Vec2?, handleAt: Vec2?
+
+    private static let grip = CGFloat(Yarn.radius) + 3
 
     var isMoving: Bool { yarn.isMoving || batIn != nil }
-    var isShown = false { didSet { if isShown { panel.orderFrontRegardless() } else { panel.orderOut(nil) } } }
+    var isShown = false { didSet { for p in [canvas, handle] { if isShown { p.orderFrontRegardless() } else { p.orderOut(nil) } } } }
 
     init(near p: CGPoint) {
-        let area = YarnWindow.area(around: p)
-        let x = Float(p.x) + (Float(p.x) > (area.x + area.z) / 2 ? -170 : 170)
-        yarn = Yarn(at: Vec2(x, Float(p.y) - 40), bounds: area)
-        let side = CGFloat(Yarn.reach) * 2 + 2
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: side, height: side), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.level = .floating
-        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.ignoresMouseEvents = true
-        let view = View(frame: NSRect(x: 0, y: 0, width: side, height: side))
+        display = Self.display(at: p)
+        yarn = Yarn(at: Vec2(Float(p.x + (p.x > display.midX ? -170 : 170)), Float(p.y - 40)), bounds: .zero)
+        canvas = Self.panel()
+        handle = Self.panel()
+        canvas.ignoresMouseEvents = true
+        let view = NSView()
         view.layer = CALayer()
         view.wantsLayer = true
-        panel.contentView = view
-        ball.anchorPoint = .zero
-        ball.bounds = CGRect(x: 0, y: 0, width: side - 2, height: side - 2)
         view.layer?.addSublayer(ball)
-        view.onPress = { [weak self] in self?.press() }
+        canvas.contentView = view
+        ball.anchorPoint = .zero
+        ball.bounds.size = CGSize(width: CGFloat(Yarn.reach) * 2 + 2, height: CGFloat(Yarn.reach) * 2 + 2)
+        let grip = Handle()
+        grip.onPress = { [weak self] in self?.press() }
+        handle.contentView = grip
+        handle.setContentSize(NSSize(width: Self.grip * 2, height: Self.grip * 2))
+        settle(on: display)
         step(0, pointer: p)
     }
 
-    /// The display a point is on, in global coordinates with y pointing down.
-    private static func area(around p: CGPoint) -> Vec4 {
-        let r = NSScreen.screens.compactMap { $0.deviceDescription[.init("NSScreenNumber")] as? CGDirectDisplayID }.map(CGDisplayBounds).first { $0.contains(p) } ?? CGDisplayBounds(CGMainDisplayID())
-        return Vec4(Float(r.minX), Float(r.minY), Float(r.maxX), Float(r.maxY))
+    private static func panel() -> NSPanel {
+        let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.level = .floating
+        p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = false
+        p.hidesOnDeactivate = false
+        p.isReleasedWhenClosed = false
+        p.animationBehavior = .none
+        return p
     }
 
-    func screensChanged() { yarn.bounds = YarnWindow.area(around: CGPoint(x: CGFloat(yarn.position.x), y: CGFloat(yarn.position.y))) }
+    private static func display(at p: CGPoint) -> CGRect {
+        NSScreen.screens.compactMap { $0.deviceDescription[.init("NSScreenNumber")] as? CGDirectDisplayID }.map(CGDisplayBounds).first { $0.contains(p) } ?? CGDisplayBounds(CGMainDisplayID())
+    }
+
+    /// AppKit measures from the bottom of the main display.
+    private static func appKit(_ r: CGRect) -> NSRect { NSRect(x: r.minX, y: CGDisplayBounds(CGMainDisplayID()).height - r.maxY, width: r.width, height: r.height) }
+
+    private func settle(on display: CGRect) {
+        self.display = display
+        yarn.bounds = Vec4(Float(display.minX), Float(display.minY), Float(display.maxX), Float(display.maxY))
+        canvas.setFrame(Self.appKit(display), display: false)
+        drawnFor = nil
+        handleAt = nil
+    }
+
+    func screensChanged() { settle(on: Self.display(at: CGPoint(x: CGFloat(yarn.position.x), y: CGFloat(yarn.position.y)))) }
 
     private func press() {
         pressed = true
         dragged = false
         sincePress = 0
         start = CGEvent(source: nil)?.location ?? .zero
+        #if DEBUG
+        start = Rehearsal.shared?.at ?? start
+        #endif
         yarn.grab(at: Vec2(Float(start.x), Float(start.y)))
     }
 
+    private var isButtonDown: Bool {
+        #if DEBUG
+        if Rehearsal.shared != nil { return Rehearsal.holdsButton }
+        #endif
+        return CGEventSource.buttonState(.combinedSessionState, button: .left)
+    }
+
+    #if DEBUG
+    func rehearsePress() { press() }
+    var at: Vec2 { yarn.position }
+    #endif
+
     func step(_ dt: Float, pointer p: CGPoint) {
-        let at = Vec2(Float(p.x), Float(p.y))
         sincePress += dt
         if pressed {
             if hypot(p.x - start.x, p.y - start.y) > 3 { dragged = true }
             if dragged {
-                yarn.bounds = YarnWindow.area(around: p)
-                yarn.drag(to: at)
+                if !display.contains(p) { settle(on: Self.display(at: p)) }
+                yarn.drag(to: Vec2(Float(p.x), Float(p.y)))
             }
-            if !CGEventSource.buttonState(.combinedSessionState, button: .left) {
+            if !isButtonDown {
                 pressed = false
                 yarn.release()
                 if !dragged { batIn = max(0, 0.18 - sincePress) }  // the paw lands this long after a click
@@ -85,29 +124,39 @@ import CatKit
             }
         }
         yarn.step(dt)
-        panel.ignoresMouseEvents = !pressed && hypot(CGFloat(yarn.position.x) - p.x, CGFloat(yarn.position.y) - p.y) > CGFloat(Yarn.radius) + 3
+        let distance = hypot(CGFloat(yarn.position.x) - p.x, CGFloat(yarn.position.y) - p.y), isOff = !pressed && distance > Self.grip
+        if handle.ignoresMouseEvents != isOff { handle.ignoresMouseEvents = isOff }
+        moveHandle(distance)
         draw()
     }
 
     private func draw() {
         guard drawnFor != yarn.position || yarn.isMoving else { return }
         drawnFor = yarn.position
-        let side = panel.frame.width, top = CGDisplayBounds(CGMainDisplayID()).height  // AppKit measures from the bottom of the main display
-        let x = CGFloat(yarn.position.x) - side / 2, y = CGFloat(yarn.position.y) - side / 2
-        let scale = panel.screen?.backingScaleFactor ?? 2
+        let at = CGPoint(x: CGFloat(yarn.position.x), y: CGFloat(yarn.position.y)), reach = CGFloat(Yarn.reach), pixels = canvas.backingScaleFactor
+        let side = Int(ball.bounds.width * pixels)
+        if pages?.width != side { pages = Pages(width: side, height: side) }
+        // The layer sits on whole pixels and the rest is drawn, so that a slowly rolling ball stays smooth and sharp.
+        let x = (at.x - display.minX) * pixels, y = (at.y - display.minY) * pixels
+        let left = (x - reach * pixels).rounded(.down), top = (y - reach * pixels).rounded(.down)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        panel.setFrameOrigin(NSPoint(x: x.rounded(.down), y: top - y.rounded(.down) - side))
-        // Windows sit on whole points. The layer makes up the difference, so that a slowly rolling ball does not judder.
-        ball.contentsScale = scale
-        ball.position = CGPoint(x: x - x.rounded(.down), y: 2 - (y - y.rounded(.down)))
-        let size = Int(ball.bounds.width * scale)
-        if pages?.width != size { pages = Pages(width: size, height: size) }
-        ball.contents = pages?.draw { c in
-            c.scaleBy(x: scale, y: scale)
-            c.translateBy(x: CGFloat(Yarn.reach), y: CGFloat(Yarn.reach))
+        ball.contentsScale = pixels
+        ball.position = CGPoint(x: left / pixels, y: display.height - top / pixels - ball.bounds.height)
+        let picture = pages?.draw { c in
+            c.translateBy(x: x - left, y: y - top)
+            c.scaleBy(x: pixels, y: pixels)
             yarn.draw(in: c)
         }
+        if let picture { ball.contents = picture }
         CATransaction.commit()
+    }
+
+    /// Moving a window is slow, so the handle follows only when the pointer comes near the ball, and never during a drag.
+    private func moveHandle(_ distance: CGFloat) {
+        guard !pressed, handleAt != yarn.position, distance < Self.grip + 36 else { return }
+        handleAt = yarn.position
+        let at = CGPoint(x: CGFloat(yarn.position.x), y: CGFloat(yarn.position.y))
+        handle.setFrameOrigin(Self.appKit(CGRect(x: at.x - Self.grip, y: at.y - Self.grip, width: Self.grip * 2, height: Self.grip * 2)).origin)
     }
 }

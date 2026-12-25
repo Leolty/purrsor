@@ -57,7 +57,6 @@ import SwiftUI
     ]
     static let size = CGSize(width: 128, height: 118)
 
-    @Published private(set) var pictures: [String: CGImage] = [:]
     @Published private(set) var active: String?
     /// Kept here rather than in view state, which needs Xcode to compile.
     @Published private(set) var opensAtLogin = LoginItem.isOn
@@ -65,9 +64,13 @@ import SwiftUI
     private let queue = DispatchQueue(label: "tiles", qos: .userInitiated)
     private var timer: Timer?
     private var glow: [String: Float] = [:], clock: [String: Float] = [:], drawn: [String: String] = [:]
-    private var busy = false
+    private var layers: [String: CALayer] = [:]
+    private var busy = false, isOddFrame = false
 
     init(stage: Stage, preferences: Preferences) { self.stage = stage; self.preferences = preferences }
+
+    /// Shows a tile's picture in a layer from now on.
+    func show(_ id: String, in layer: CALayer) { layers[id] = layer; drawn[id] = nil }
 
     func start() {
         guard timer == nil else { return }
@@ -83,6 +86,7 @@ import SwiftUI
 
     private func tick() {
         guard !busy else { return }
+        isOddFrame.toggle()
         let now = Tiles.all.first { $0.isActive(stage.activity) }?.id
         if now != active { active = now }
         var jobs: [(id: String, clip: Clip, u: Float, coat: Coat, glow: Float, still: Bool)] = []
@@ -95,7 +99,8 @@ import SwiftUI
             let u = clock[tile.id].map { t in tile.clip.loops || tile.clip == .stretch ? fract(t / tile.clip.duration) : min(1, t / tile.clip.duration) } ?? tile.still
             let coat = tile.id == "Coat" ? (preferences.coat == .black ? Coat.orange : .black) : preferences.coat
             let key = "\(u) \(coat) \(g)"
-            if drawn[tile.id] != key { drawn[tile.id] = key; jobs.append((tile.id, tile.clip, u, coat, g, !on)) }
+            let isBreathing = on && g == 1 && tile.clip == .sleep  // slow enough for half the frames
+            if drawn[tile.id] != key, !(isBreathing && isOddFrame) { drawn[tile.id] = key; jobs.append((tile.id, tile.clip, u, coat, g, !on)) }
         }
         guard !jobs.isEmpty else { return }
         busy = true
@@ -106,12 +111,35 @@ import SwiftUI
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    for (id, picture) in done { self.pictures[id] = picture }
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    for (id, picture) in done { self.layers[id]?.contents = picture }
+                    CATransaction.commit()
                     self.busy = false
                 }
             }
         }
     }
+}
+
+/// A tile's picture in a plain layer, so that SwiftUI doesn't lay out the window again for every frame.
+private struct Picture: NSViewRepresentable {
+    private final class LayerView: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }  // clicks are for the button around it
+    }
+
+    let tiles: Tiles, id: String
+
+    func makeNSView(context: Context) -> NSView {
+        let view = LayerView(), layer = CALayer()
+        view.layer = layer
+        view.wantsLayer = true
+        layer.contentsGravity = .resizeAspect
+        tiles.show(id, in: layer)
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {}
 }
 
 private struct HomeView: View {
@@ -139,10 +167,7 @@ private struct HomeView: View {
                 ForEach(Tiles.all) { tile in
                     Button { perform(tile) } label: {
                         VStack(spacing: 2) {
-                            Group {
-                                if let picture = tiles.pictures[tile.id] { Image(decorative: picture, scale: 2) } else { Color.clear }
-                            }
-                            .frame(width: Tiles.size.width, height: Tiles.size.height)
+                            Picture(tiles: tiles, id: tile.id).frame(width: Tiles.size.width, height: Tiles.size.height)
                             Text(title(tile)).font(.system(size: 13, weight: tiles.active == tile.id ? .bold : .regular))
                         }
                         .contentShape(Rectangle())

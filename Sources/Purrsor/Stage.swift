@@ -213,7 +213,6 @@ import QuartzCore
         cat.shrink = isMenuOpen || isOverText ? 0.52 : 1  // the original's cat is this much smaller over menus
         cat.step(dt, pointer: Vec2(Float(p.x), Float(p.y)))
         for cue in cat.takeCues() { sounds.play(cue) }
-        yarn?.step(dt, pointer: p)
         updateEffect(dt)
 
         // Out of the way while someone types where the pointer is, or watches a film: macOS hides its own pointer then, too.
@@ -226,12 +225,17 @@ import QuartzCore
         let isTyping = isOverText && inputs.lastKey > lastMove
         opacity += ((isTyping || isFilmPlaying ? 0 : 1) - opacity) * (1 - exp(-dt * 12))
 
+        // Everything that moves in this frame reaches the screen together.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        yarn?.step(dt, pointer: p)
         draw(at: p)
+        CATransaction.commit()
         // The real pointer goes away only once the cat can be seen.
         frames += 1
         #if DEBUG
         if let rehearsal = Rehearsal.shared {
-            rehearsal.record(link, cat: cat, dt: dt, cost: CACurrentMediaTime() - started, activity: activity)
+            rehearsal.record(link, cat: cat, dt: dt, cost: CACurrentMediaTime() - started, activity: activity, yarn: yarn?.at ?? .zero)
         } else if frames > 2 { pointer.keepHidden() }
         #else
         if frames > 2 { pointer.keepHidden() }
@@ -262,10 +266,7 @@ import QuartzCore
         let dot: Float = switch preferences.dot { case .automatic: cat.dot; case .always: 1; case .never: 0 }
         let scene = Overlay.Scene(cat: cat.frame, ground: CGPoint(x: CGFloat(cat.position.x), y: CGFloat(cat.position.y)), scale: CGFloat(cat.scale), largest: max(CGFloat(cat.scale), CGFloat(Cat.standardScale) * preferences.size) * 1.02,
                                   effect: effect, pointer: p, dot: dot, glyph: pointer.glyph, opacity: opacity < 0.01 ? 0 : opacity)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
         overlays.forEach { $0.show(scene) }
-        CATransaction.commit()
     }
 
     private func publishActivity() {
@@ -282,6 +283,11 @@ import QuartzCore
 
     #if DEBUG
     func rehearse(_ event: Cat.Event) { cat.handle(event) }
+    func rehearse(holding on: Bool) {
+        Rehearsal.holdsButton = on
+        if on { yarn?.rehearsePress() }
+        cat.handle(on ? .press(.left) : .release)
+    }
     #endif
 
     /// Plays one of the cat's animations, for the home window.

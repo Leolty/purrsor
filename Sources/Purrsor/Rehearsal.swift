@@ -10,6 +10,8 @@ import CatKit
 @MainActor final class Rehearsal {
     static let shared: Rehearsal? = ProcessInfo.processInfo.environment["CAT_REHEARSAL"].flatMap(Rehearsal.init)
 
+    /// Whether the scripted mouse button is held down.
+    static var holdsButton = false
     /// Further things a script can ask for by name.
     static var extras: [String: @MainActor () -> Void] = [:]
 
@@ -24,7 +26,7 @@ import CatKit
     private let script: Script
     private var start: CFTimeInterval = 0, now: Double = 0
     private var events: ArraySlice<Script.Event>, shots: ArraySlice<Double>
-    private var log = ["t,dt,x,y,catX,catY,heading,clip,progress,dot,cost,refresh,cpu"]
+    private var log = ["t,dt,x,y,catX,catY,heading,clip,progress,dot,cost,refresh,cpu,yarnX,yarnY"]
 
     private init?(file: String) {
         guard let data = FileManager.default.contents(atPath: file), let script = try? JSONDecoder().decode(Script.self, from: data) else { return nil }
@@ -59,8 +61,8 @@ import CatKit
         return CGPoint(x: a[1] + (b[1] - a[1]) * t, y: a[2] + (b[2] - a[2]) * t)
     }
 
-    func record(_ link: CADisplayLink, cat: Cat, dt: Float, cost: CFTimeInterval, activity: Stage.Activity) {
-        log.append(String(format: "%.4f,%.5f,%.2f,%.2f,%.2f,%.2f,%.1f,%@,%.3f,%.2f,%.5f,%.5f,%.4f", now, dt, at.x, at.y, cat.position.x, cat.position.y, cat.heading, cat.clip.rawValue, cat.progress, cat.dot, cost, link.duration, Self.processorTime))
+    func record(_ link: CADisplayLink, cat: Cat, dt: Float, cost: CFTimeInterval, activity: Stage.Activity, yarn: Vec2) {
+        log.append(String(format: "%.4f,%.5f,%.2f,%.2f,%.2f,%.2f,%.1f,%@,%.3f,%.2f,%.5f,%.5f,%.4f,%.2f,%.2f", now, dt, at.x, at.y, cat.position.x, cat.position.y, cat.heading, cat.clip.rawValue, cat.progress, cat.dot, cost, link.duration, Self.processorTime, yarn.x, yarn.y))
         if let shot = shots.first, shot <= now {
             shots.removeFirst()
             DispatchQueue.main.async { self.save("shot-\(String(format: "%.2f", shot))") }
@@ -78,8 +80,8 @@ import CatKit
         return Double(u.ru_utime.tv_sec + u.ru_stime.tv_sec) + Double(u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6
     }
 
-    private var at: CGPoint { pointerNow }
-    private var pointerNow: CGPoint {
+    /// Where the scripted pointer is.
+    var at: CGPoint {
         let p = script.path
         guard let i = p.firstIndex(where: { $0[0] > now }), i > 0 else { return CGPoint(x: p.last![1], y: p.last![2]) }
         let (a, b) = (p[i - 1], p[i]), t = (now - a[0]) / (b[0] - a[0])

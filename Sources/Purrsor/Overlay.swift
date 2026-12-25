@@ -25,8 +25,8 @@ import QuartzCore
     private let pixels: CGFloat
     private let renderer: CatRenderer
     private let panel: NSPanel
-    private let root = CALayer(), cat = CAMetalLayer(), effects = CALayer(), dot = CALayer(), glyph = CALayer()
-    private var pages: [Clip: Pages] = [:]
+    private let root = CALayer(), cat = CALayer(), effects = CALayer(), dot = CALayer(), glyph = CALayer()
+    private var catPages: Pages?, effectPages: [Clip: Pages] = [:]
     private var drawnEffect: (clip: Clip, time: CFTimeInterval)?
     private var largest: CGFloat = 0
 
@@ -55,12 +55,6 @@ import QuartzCore
         view.wantsLayer = true
         panel.contentView = view
 
-        cat.device = renderer.device
-        cat.pixelFormat = .bgra8Unorm
-        cat.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
-        cat.isOpaque = false
-        cat.framebufferOnly = true
-        cat.presentsWithTransaction = true
         dot.bounds = CGRect(x: 0, y: 0, width: 9, height: 9)
         dot.cornerRadius = 4.5
         dot.backgroundColor = CGColor(gray: 0, alpha: 0.36)
@@ -109,8 +103,8 @@ import QuartzCore
     private func resize(_ scale: CGFloat) {
         largest = scale
         cat.bounds.size = CGSize(width: (CatFrame.box.width * scale).rounded(.up) + 2, height: (CatFrame.box.height * scale).rounded(.up) + 2)
-        cat.drawableSize = CGSize(width: cat.bounds.width * pixels, height: cat.bounds.height * pixels)
-        pages = [:]
+        catPages = Pages(width: Int(cat.bounds.width * pixels), height: Int(cat.bounds.height * pixels), device: renderer.device)
+        effectPages = [:]
         drawnEffect = nil
     }
 
@@ -127,16 +121,13 @@ import QuartzCore
 
     private func drawCat(_ scene: Scene, at g: CGPoint) {
         cat.isHidden = !isOnScreen(CatFrame.box, scene.scale, at: g)
-        guard !cat.isHidden, let drawable = cat.nextDrawable(), let commands = renderer.queue.makeCommandBuffer() else { return }
+        guard !cat.isHidden, let pages = catPages else { return }
         let origin = settle(cat, box: CatFrame.box, at: g), s = scene.scale * pixels
         // Only the part of the layer that the cat needs at its current size has to be worked out.
-        let whole = CGRect(origin: .zero, size: cat.drawableSize)
+        let whole = CGRect(x: 0, y: 0, width: pages.width, height: pages.height)
         let part = CGRect(x: origin.x + CatFrame.box.minX * s, y: origin.y + CatFrame.box.minY * s, width: CatFrame.box.width * s, height: CatFrame.box.height * s).integral.intersection(whole)
         let area = MTLScissorRect(x: Int(part.minX), y: Int(part.minY), width: Int(part.width), height: Int(part.height))
-        renderer.encode([.init(scene.cat, scale: Float(s), origin: Vec2(Float(origin.x), Float(origin.y)), area: area)], to: drawable.texture, in: commands)
-        commands.commit()
-        commands.waitUntilScheduled()
-        drawable.present()
+        if let picture = pages.draw(.init(scene.cat, scale: Float(s), origin: Vec2(Float(origin.x), Float(origin.y)), area: area), with: renderer) { cat.contents = picture }
     }
 
     private func drawEffects(_ scene: Scene, at g: CGPoint) {
@@ -151,12 +142,13 @@ import QuartzCore
         let origin = settle(effects, box: box, at: g), s = scene.scale, now = CACurrentMediaTime()
         // The layer moves with the cat in every frame. Its contents change more slowly, so 60 new drawings a second are plenty.
         if let last = drawnEffect, last.clip == e.clip, now - last.time < 1 / 70 { return }
-        if pages[e.clip] == nil { pages[e.clip] = Pages(width: Int(size.width * pixels), height: Int(size.height * pixels)) }
+        if effectPages[e.clip] == nil { effectPages[e.clip] = Pages(width: Int(size.width * pixels), height: Int(size.height * pixels)) }
         drawnEffect = (e.clip, now)
-        effects.contents = pages[e.clip]?.draw { c in
+        let picture = effectPages[e.clip]?.draw { c in
             c.translateBy(x: origin.x, y: origin.y)
             c.scaleBy(x: s * pixels, y: s * pixels)
             Effects.draw(e.clip, at: e.progress, on: scene.cat, in: c, area: CGRect(x: -g.x / s, y: -g.y / s, width: bounds.width / s, height: bounds.height / s))
         }
+        if let picture { effects.contents = picture }
     }
 }

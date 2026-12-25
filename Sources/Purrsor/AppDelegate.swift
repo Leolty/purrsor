@@ -22,7 +22,7 @@ import CatKit
             menu = StatusMenu(stage: stage, preferences: preferences) { [weak self] in self?.openHome() }
             shortcut = HotKey { stage.set(.byHand, !stage.isPausedByHand) }
             #if DEBUG
-            Rehearsal.extras = ["home": openHome, "about": About.show, "menu": { [weak self] in self?.menu?.showBriefly() }, "pause": { stage.set(.byHand, !stage.isPausedByHand) }]
+            Rehearsal.extras = ["home": openHome, "about": About.show, "menu": { [weak self] in self?.menu?.showBriefly() }, "pause": { stage.set(.byHand, !stage.isPausedByHand) }, "grab": { stage.rehearse(holding: true) }, "drop": { stage.rehearse(holding: false) }]
             #endif
         } catch {
             let alert = NSAlert()
