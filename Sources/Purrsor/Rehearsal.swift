@@ -10,6 +10,9 @@ import CatKit
 @MainActor final class Rehearsal {
     static let shared: Rehearsal? = ProcessInfo.processInfo.environment["CAT_REHEARSAL"].flatMap(Rehearsal.init)
 
+    /// Further things a script can ask for by name.
+    static var extras: [String: @MainActor () -> Void] = [:]
+
     /// With CAT_LOG set, prints what the app notices.
     static func note(_ s: @autoclosure () -> String) {
         guard ProcessInfo.processInfo.environment["CAT_LOG"] != nil else { return }
@@ -46,7 +49,7 @@ import CatKit
             case "hard": stage.rehearse(.shake(hard: true))
             case "load": stage.rehearse(.loading(true))
             case "loaded": stage.rehearse(.loading(false))
-            default: break
+            default: Rehearsal.extras[e.name]?()
             }
         }
         let p = script.path

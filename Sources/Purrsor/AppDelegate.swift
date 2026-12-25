@@ -21,6 +21,9 @@ import CatKit
             self.stage = stage
             menu = StatusMenu(stage: stage, preferences: preferences) { [weak self] in self?.openHome() }
             shortcut = HotKey { stage.set(.byHand, !stage.isPausedByHand) }
+            #if DEBUG
+            Rehearsal.extras = ["home": openHome, "about": About.show, "menu": { [weak self] in self?.menu?.showBriefly() }, "pause": { stage.set(.byHand, !stage.isPausedByHand) }]
+            #endif
         } catch {
             let alert = NSAlert()
             alert.messageText = "Purrsor can’t draw the cat on this Mac"

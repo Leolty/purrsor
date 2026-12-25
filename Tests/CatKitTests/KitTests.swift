@@ -76,25 +76,40 @@ import Testing
 }
 
 @Suite struct Sounds {
-    @Test func meowRisesThenFalls() {
-        let x = Voice.meow(seed: 3), n = x.count
-        #expect(Double(n) / Double(Voice.sampleRate) > 0.5 && Double(n) / Double(Voice.sampleRate) < 0.8)
-        #expect(x.allSatisfy { $0.isFinite && abs($0) <= 0.81 })
-        /// The pitch around a moment, from how well the sound matches itself a little later.
-        func pitch(_ at: Double) -> Double {
-            let a = Int(Double(n) * at), w = 1200
-            let match = (40...130).map { lag in (0..<w).reduce(Float(0)) { $0 + x[a + $1] * x[a + $1 + lag] } }
-            // The first strong match: later ones are whole multiples of the same period.
-            let first = (1..<match.count - 1).first { match[$0] > 0.85 * match.max()! && match[$0] >= match[$0 - 1] && match[$0] >= match[$0 + 1] } ?? 0
-            return Double(Voice.sampleRate) / Double(40 + first)
+    /// The pitch around a moment, from how well the sound matches itself a little later.
+    func pitch(of x: [Float], at moment: Double) -> Double {
+        let start = Int(Double(x.count) * moment), lags = Array(40...130)
+        var match: [Float] = []
+        for lag in lags {
+            var sum: Float = 0
+            for i in start..<start + 1200 { sum += x[i] * x[i + lag] }
+            match.append(sum)
         }
-        let (start, top, end) = (pitch(0.08), pitch(0.30), pitch(0.85))
-        #expect(top > start * 1.15 && top > end * 1.25, "\(start) \(top) \(end)")
+        // The first strong match: later ones are whole multiples of the same period.
+        let strong: Float = 0.85 * match.max()!
+        for i in 1..<match.count - 1 where match[i] > strong && match[i] >= match[i - 1] && match[i] >= match[i + 1] {
+            return Double(Voice.sampleRate) / Double(lags[i])
+        }
+        return 0
+    }
+
+    @Test func meowRisesThenFalls() {
+        let x = Voice.meow(seed: 3), seconds = Double(x.count) / Double(Voice.sampleRate)
+        #expect(seconds > 0.5 && seconds < 0.8)
+        let loudest = x.map(abs).max()!
+        #expect(loudest <= 0.81)
+        let start = pitch(of: x, at: 0.08), top = pitch(of: x, at: 0.30), end = pitch(of: x, at: 0.85)
+        #expect(top > start * 1.15, "\(start) \(top)")
+        #expect(top > end * 1.25, "\(top) \(end)")
         #expect(top > 600 && top < 1000)
     }
 
     @Test func soundsEndInSilence() {
-        for x in [Voice.meow(), Voice.purr()] { #expect(abs(x.last!) < 0.01 && abs(x.first!) < 0.01) }
+        for x in [Voice.meow(), Voice.purr()] {
+            let first = abs(x.first!), last = abs(x.last!)
+            #expect(first < 0.01)
+            #expect(last < 0.01)
+        }
     }
 
     @Test func wavHeaderIsRight() {

@@ -9,7 +9,7 @@ import SwiftUI
 
     init(stage: Stage, preferences: Preferences) {
         tiles = Tiles(stage: stage, preferences: preferences)
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 492), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: HomeView.size), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init()
         window.title = "Purrsor"
         window.titleVisibility = .hidden
@@ -18,7 +18,9 @@ import SwiftUI
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
         window.backgroundColor = NSColor(srgbRed: 0.914, green: 0.914, blue: 0.910, alpha: 1)
-        window.contentView = NSHostingView(rootView: HomeView(stage: stage, preferences: preferences, tiles: tiles))
+        let content = NSHostingView(rootView: HomeView(stage: stage, preferences: preferences, tiles: tiles))
+        content.safeAreaRegions = []  // the title bar is see-through and shares the space
+        window.contentView = content
         window.delegate = self
         window.center()
     }
@@ -117,6 +119,7 @@ private struct HomeView: View {
     @ObservedObject var preferences: Preferences
     @ObservedObject var tiles: Tiles
 
+    static let size = CGSize(width: 860, height: 488)
     private static let ink = Color(red: 0.07, green: 0.07, blue: 0.07), amber = Color(red: 0.898, green: 0.706, blue: 0.227), paper = Color(red: 0.965, green: 0.965, blue: 0.957)
 
     var body: some View {
@@ -130,7 +133,7 @@ private struct HomeView: View {
                 pill(stage.isPausedByHand ? "Bring the cat back" : "Use the normal pointer", isOn: false) { stage.set(.byHand, !stage.isPausedByHand) }
                     .help("⌃⌥⌘P does the same from anywhere")
             }
-            .padding(.horizontal, 32).padding(.top, 36)
+            .padding(.horizontal, 32).padding(.top, 64)
 
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(Tiles.size.width), spacing: 4), count: 6), spacing: 10) {
                 ForEach(Tiles.all) { tile in
@@ -163,7 +166,7 @@ private struct HomeView: View {
             Spacer(minLength: 0)
         }
         .foregroundStyle(Self.ink)
-        .frame(width: 860, height: 492)
+        .frame(width: Self.size.width, height: Self.size.height)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in tiles.checkLoginItem() }
     }
 

@@ -17,7 +17,12 @@ struct Film {
         Move(from: 6.1, to: 6.8, at: Vec2(300, 196), arc: -26),
         Move(from: 13.4, to: 14.1, at: home, arc: 22),
     ]
-    private static let cues: [(at: Double, cue: Cue)] = [(2.45, .click), (3.35, .volume)] + (0..<15).map { (4.75 + Double($0) * 0.06, .scroll) } + [(14.7, .sleep)]
+    private static let cues: [(at: Double, cue: Cue)] = {
+        var all: [(at: Double, cue: Cue)] = [(2.45, .click), (3.35, .volume)]
+        for i in 0..<15 { all.append((4.75 + Double(i) * 0.06, .scroll)) }
+        all.append((14.7, .sleep))
+        return all
+    }()
     /// When the pointer is shaken, how far to each side, and how often per second.
     private static let shakes: [(during: Range<Double>, reach: Float, rate: Float)] = [(7.1..<7.8, 46, 5), (10.35..<10.95, 86, 6)]
     private static let captions: [(Range<Double>, String)] = [

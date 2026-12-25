@@ -23,6 +23,20 @@ import ServiceManagement
         }
     }
 
+    #if DEBUG
+    /// Opens the menu for a moment, for pictures.
+    func showBriefly() {
+        let timer = Timer(timeInterval: 1, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.item.menu?.cancelTracking() } }
+        RunLoop.main.add(timer, forMode: .common)
+        DispatchQueue.main.async { self.item.button?.performClick(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            func list(_ menu: NSMenu, _ indent: String) { for i in menu.items { print(indent + (i.isSeparatorItem ? "--" : (i.state == .on ? "✓ " : "  ") + i.title)); i.submenu.map { list($0, indent + "      ") } } }
+            self.item.menu.map { list($0, "") }
+            fflush(stdout)
+        }
+    }
+    #endif
+
     // MARK: Building the menu
 
     private final class Item: NSMenuItem {
