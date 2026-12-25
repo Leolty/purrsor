@@ -64,8 +64,8 @@ public struct Look: Hashable, Sendable {
         public init(_ part: Part, at: Vec3, size: Vec3, color: Vec3) { self.part = part; self.at = at; self.size = size; self.color = color }
         public init(_ part: Part, from start: Float, color: Vec3) { self.init(part, at: Vec3(start, 0, 0), size: .one, color: color) }
     }
-    /// How many patches the shader has room for.
-    public static let mostPatches = 8
+    /// How many patches the shader has room for. White socks and a bib take four of them.
+    public static let mostPatches = 12
 
     public var fur: Vec3
     /// The second color is for the marks of the pattern, if it has any.

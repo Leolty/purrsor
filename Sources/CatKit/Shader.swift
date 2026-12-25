@@ -22,7 +22,7 @@ enum Slot: Int, CaseIterable {
     case fur, marks, folds, border, eyeRing, eyeInside, eyeLines
     /// Three for each patch: where and on which part, how large, which color.
     case patches = 64
-    case count = 88
+    case count = 100
 }
 
 enum ShaderSource {

@@ -133,25 +133,31 @@ struct LookPage: View {
 
     // MARK: Who
 
+    /// Two have room for their names next to them. With more, the cards are so small that one is cut off at the edge, which says that the row goes on.
     private var characters: some View {
-        HStack(spacing: 10) {
-            ForEach(Pet.all) { pet in
-                let isOn = pet.id == preferences.pet.id
-                Button { preferences.choose(pet) } label: {
-                    HStack(spacing: 6) {
-                        Image(nsImage: portraits.of(preferences.dressed(pet))).frame(width: 60, height: 60)
-                        Text(pet.name).font(.system(size: 13, weight: isOn ? .semibold : .medium)).fixedSize()
-                    }
-                    .padding(.leading, 6).padding(.trailing, 14).frame(height: 64)
-                    .card()
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Style.amber, lineWidth: isOn ? 3 : 0))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
+        let isShort = Pet.all.count <= 2
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(Pet.all) { pet in card(pet, isShort: isShort) }
             }
         }
         .frame(width: Mirror.size.width, alignment: .leading)
+    }
+
+    private func card(_ pet: Pet, isShort: Bool) -> some View {
+        let isOn = pet.id == preferences.pet.id, layout = isShort ? AnyLayout(HStackLayout(spacing: 6)) : AnyLayout(VStackLayout(spacing: 0))
+        return Button { preferences.choose(pet) } label: {
+            layout {
+                Image(nsImage: portraits.of(preferences.dressed(pet))).frame(width: 60, height: 60)
+                Text(pet.name).font(.system(size: isShort ? 13 : 11, weight: isOn ? .semibold : .medium)).lineLimit(1).fixedSize()
+            }
+            .padding(.leading, 6).padding(.trailing, isShort ? 14 : 6).frame(minWidth: 82).frame(height: isShort ? 64 : 84)
+            .card()
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Style.amber, lineWidth: isOn ? 3 : 0))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     // MARK: Colors

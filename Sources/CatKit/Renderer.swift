@@ -42,7 +42,7 @@ public struct CatFrame {
         u[spine + 2] = at(s.chest, chest)
         for (i, l) in s.legs.enumerated() { for (j, v) in [l.hip, l.knee, l.foot, l.toe].enumerated() { u[Slot.legs.rawValue + i * 4 + j] = at(v, build.leg[j]) } }
         for (i, e) in s.ears.enumerated() { u[Slot.ears.rawValue + i * 2] = Vec4(e.root, build.earShape.x); u[Slot.ears.rawValue + i * 2 + 1] = Vec4(e.tip, build.earShape.y) }
-        for (i, t) in s.tail.enumerated() { u[Slot.tail.rawValue + i] = at(t, lerp(build.tail.x, build.tail.y, pow(Float(i) / 12, build.tail.z))) }
+        for (i, t) in s.tail.enumerated() { u[Slot.tail.rawValue + i] = at(t, build.tailRadius(at: Float(i) / 12)) }
         u[Slot.tailBound.rawValue] = sphere(Slot.tail.rawValue..<Slot.tailBound.rawValue)
         u[Slot.bodyBound.rawValue] = sphere(spine..<Slot.ears.rawValue)
         u[Slot.head.rawValue] = at(s.head, 0)

@@ -12,11 +12,11 @@ import CatKit
         #if DEBUG
         if let folder = ProcessInfo.processInfo.environment["CAT_PAGES"] { photograph(to: folder); return }
         #endif
-        // A second copy would hide the pointer a second time. Bring the first one forward instead.
+        // A second copy would hide the pointer a second time. Open the window of the first one instead.
         let others = Bundle.main.bundleIdentifier.map(NSRunningApplication.runningApplications(withBundleIdentifier:)) ?? []
         if let other = others.first(where: { $0 != .current }) {
-            other.activate()
-            NSApp.terminate(nil)
+            guard let url = other.bundleURL else { NSApp.terminate(nil); return }
+            NSWorkspace.shared.openApplication(at: url, configuration: .init()) { _, _ in DispatchQueue.main.async { NSApp.terminate(nil) } }
             return
         }
         do {

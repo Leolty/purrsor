@@ -20,8 +20,10 @@ public struct Proportions: Hashable, Sendable {
     /// Hip to the side of the spine, hip below the spine, length of each leg bone, foot to toe.
     public var limb = Vec4(0.189, 0.057, 0.294, 0.090)
 
-    /// Radius at the root and tip, and how quickly it narrows.
-    public var tail = Vec3(0.111, 0.042, 0.69)
+    /// Radius at the root and tip, how quickly it narrows (1 is evenly, less is sooner), and how much thicker it is in between, like the tail of a fox.
+    public var tail = Vec4(0.111, 0.042, 0.69, 0)
+    /// How thick the tail is at some point, from 0 at the root to 1 at the tip.
+    func tailRadius(at t: Float) -> Float { lerp(tail.x, tail.y, pow(t, tail.z)) + tail.w * sin(.pi * pow(t, 1.4)) }
     /// The poses say how long the tail is and how round the body. These make all of them longer or rounder at once.
     public var tailLength: Float = 1, girth: Float = 1
 

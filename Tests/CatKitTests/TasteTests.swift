@@ -60,7 +60,7 @@ extension Taste {
     }
 
     @Test(arguments: Taste.extremes) func keepsTheSameDistanceFromThePointer(taste: Taste) {
-        for pet in Pet.all {
+        for pet in Characters.everyone {
             var w = Walkthrough()
             w.cat.pet = pet.with(taste)
             for (seconds, clip) in [(Float(2.5), Clip.idle), (2.2, .sit), (6, .sleep)] {
@@ -106,6 +106,12 @@ extension Taste {
 }
 
 @Suite struct Characters {
+    static let everyone = Pet.all + [.fox]
+
+    @Test func thereIsRoomForTheirPatches() {
+        #expect(Slot.count.rawValue == Slot.patches.rawValue + 3 * Look.mostPatches)
+    }
+
     @Test func canBeToldApart() {
         #expect(Set(Pet.all.map(\.id)).count == Pet.all.count)
         #expect(Set(Pet.all.map(\.name)).count == Pet.all.count)
@@ -113,7 +119,14 @@ extension Taste {
         for pet in Pet.all { #expect(Pet.named(pet.id) == pet) }
     }
 
-    @Test(arguments: Pet.all) func isComplete(pet: Pet) {
+    @Test(arguments: Characters.everyone) func isBuiltSensibly(pet: Pet) {
+        let b = pet.build
+        for size in [b.skull.min(), b.jaw.min(), b.leg.min(), b.earShape.min(), b.tail.x, b.tail.y, b.tail.z, b.tailLength, b.girth, b.headBlend.min(), b.bodyBlend.min()] { #expect(size > 0 && size < 4) }
+        for i in 0...12 { #expect((0.01...0.5).contains(b.tailRadius(at: Float(i) / 12)), "thickness of the tail at \(i) twelfths") }
+        #expect((0...0.3).contains(pet.look.outline) && (0.03...0.3).contains(pet.look.eyes.radius))
+    }
+
+    @Test(arguments: Characters.everyone) func isComplete(pet: Pet) {
         #expect(!pet.id.isEmpty && !pet.name.isEmpty && !pet.word.isEmpty)
         #expect(Effects.canWrite(pet.word), "the bubble has no brush strokes for some letter of \(pet.word)")
         for pattern in Look.Pattern.allCases {
@@ -124,7 +137,7 @@ extension Taste {
         for sound in [pet.call(1), pet.purr(1)] { #expect(sound.count > 1000 && sound.allSatisfy { $0.isFinite && abs($0) <= 1 }) }
     }
 
-    @Test(arguments: Pet.all) func movesLikeSomeoneAlive(pet: Pet) {
+    @Test(arguments: Characters.everyone) func movesLikeSomeoneAlive(pet: Pet) {
         for clip in Clip.allCases {
             for i in 0...40 {
                 let a = pet.poses(clip, Float(i) / 40), b = pet.poses(clip, Float(i) / 40 + 0.002)
@@ -137,7 +150,7 @@ extension Taste {
 
 /// Everyone there is, also with everything as large and as small as it gets.
 @Suite(.enabled(if: CatRenderer.preferredDevice() != nil)) struct Pictures {
-    static let everyone = Pet.all + Taste.extremes.flatMap { taste in Pet.all.map { $0.with(taste) } }
+    static let everyone = Characters.everyone + Taste.extremes.flatMap { taste in Characters.everyone.map { $0.with(taste) } }
 
     @Test(arguments: Clip.allCases) func everyoneFitsTheirFrame(clip: Clip) throws {
         // The app draws into a box of this size, so nothing may touch its edges.

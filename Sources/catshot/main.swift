@@ -3,6 +3,7 @@ import CatKit
 
 // Developer tool. Draws the cat offline, without opening a window.
 //   catshot sheet out.png --items walk:0.25:135:black,sit:0:135:orange --cell 400 --ppu 100 --columns 4
+//   catshot character fox out.png     everything one character does, for whoever is making a new one
 //   catshot icon AppIcon.iconset      every size of the app icon, for iconutil
 //   catshot film frames               the frames of the README animation
 //   catshot backdrop folder           the picture behind the icons in the disk image
@@ -47,6 +48,9 @@ case "sheet":
 case "icon" where args.count > 1: try Icon.write(renderer, to: URL(fileURLWithPath: args[1]))
 case "backdrop" where args.count > 1: try Backdrop.write(renderer, to: URL(fileURLWithPath: args[1]))
 case "film" where args.count > 1: try Film.shoot(renderer, to: URL(fileURLWithPath: args[1]))
+case "character" where args.count > 2:
+    guard let pet = Pet.all.first(where: { $0.id == args[1] }) else { print("There is no character called \(args[1]). Put it into Pet.all in Sources/CatKit/Pet.swift."); exit(1) }
+    try save(CharacterSheet.draw(pet, renderer), to: URL(fileURLWithPath: args[2]))
 default:
-    print("usage: catshot sheet <out.png> [options] | icon <folder> | film <folder> | backdrop <folder> | bench")
+    print("usage: catshot sheet <out.png> [options] | icon <folder> | film <folder> | backdrop <folder> | bench | character <id> <out.png>")
 }

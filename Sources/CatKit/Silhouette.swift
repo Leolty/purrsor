@@ -29,8 +29,7 @@ public struct Silhouette {
             for i in 0..<3 { bars.append(bar(joints[i], joints[i + 1], build.leg[i], build.leg[i + 1])) }
         }
         let last = Float(s.tail.count - 1)
-        func thickness(_ i: Int) -> Float { lerp(build.tail.x, build.tail.y, pow(Float(i) / last, build.tail.z)) }
-        for i in 1..<s.tail.count { bars.append(bar(s.tail[i - 1], s.tail[i], thickness(i - 1), thickness(i))) }
+        for i in 1..<s.tail.count { bars.append(bar(s.tail[i - 1], s.tail[i], build.tailRadius(at: Float(i - 1) / last), build.tailRadius(at: Float(i) / last))) }
         for e in s.ears {
             // The sides of an ear are fuller than those of a cone, so it takes two bars.
             let root = s.head + s.headBasis * e.root, tip = s.head + s.headBasis * e.tip, half = lerp(build.earShape.x, build.earShape.y, pow(0.5, build.earShape.z))

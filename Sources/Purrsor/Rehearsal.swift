@@ -15,9 +15,15 @@ import CatKit
     /// Further things a script can ask for by name.
     static var extras: [String: @MainActor () -> Void] = [:]
 
-    /// With CAT_LOG set, prints what the app notices.
+    private static let writes: Bool = {
+        guard let log = ProcessInfo.processInfo.environment["CAT_LOG"] else { return false }
+        if log.hasPrefix("/") { freopen(log, "a", stdout) }
+        return true
+    }()
+
+    /// With CAT_LOG set, prints what the app notices, or adds it to the file that CAT_LOG names.
     static func note(_ s: @autoclosure () -> String) {
-        guard ProcessInfo.processInfo.environment["CAT_LOG"] != nil else { return }
+        guard writes else { return }
         print(String(format: "%.2f app: ", CACurrentMediaTime()) + s())
         fflush(stdout)
     }
