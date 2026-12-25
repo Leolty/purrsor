@@ -12,7 +12,7 @@ public struct Silhouette {
     private let outline: Float
 
     init(_ frame: CatFrame) {
-        let s = Skeleton(frame.pose, frame.build), build = frame.build, view = Camera.basis(heading: frame.heading), p = frame.pose
+        let build = frame.pet.build, s = Skeleton(frame.pose, build), view = Camera.basis(heading: frame.heading), p = frame.pose
         func at(_ v: Vec3) -> Vec2 { let q = view * v; return Vec2(q.x, -q.y) }
         outline = CatFrame.outline
         bars = [

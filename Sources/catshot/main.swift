@@ -25,9 +25,9 @@ let renderer = try CatRenderer(shader: body)
 switch args.first {
 case "bench":
     for clip in [Clip.idle, .sit, .run, .sleep] {
-        for coat in Coat.allCases {
-            let f = CatFrame(pose: clip.pose(at: 0.3), coat: coat)
-            print(clip.title, coat, String(format: "%.3f ms on a Retina screen", renderer.benchmark(f, size: 300, scale: 81) * 1000))
+        for pet in Pet.all {
+            let f = CatFrame(pet, clip, at: 0.3)
+            print(clip.title, pet.id, String(format: "%.3f ms on a Retina screen", renderer.benchmark(f, size: 300, scale: 81) * 1000))
         }
     }
 case "sheet":
@@ -39,7 +39,7 @@ case "sheet":
     c.fill(CGRect(x: 0, y: 0, width: w, height: h))
     for (i, item) in items.enumerated() {
         let clip = Clip(rawValue: item[0])!, u = Float(item[1])!
-        let image = renderer.portrait(clip, at: u, heading: Float(item[2])!, coat: item.count > 3 ? Coat(rawValue: item[3])! : .black, width: cell, height: cell, scale: ppu,
+        let image = renderer.portrait(clip, at: u, heading: Float(item[2])!, pet: Pet.named(item.count > 3 ? item[3] : nil), width: cell, height: cell, scale: ppu,
                                       origin: Vec2(Float(cell) * Float(option("x", "0.5"))!, Float(cell) * ground), effects: option("effects", "on") == "on")!
         c.draw(image, in: CGRect(x: (i % columns) * cell, y: h - (i / columns + 1) * cell, width: cell, height: cell))
     }

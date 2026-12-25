@@ -358,6 +358,8 @@ extension Cat {
         #expect(usual < 85 && late < usual + 12, "\(late) points behind, and \(usual) if it was awake")
         w.wait(0.7, at: Vec2(725, 500))
         #expect(w.cat.clip == .wake, "then it stretches")
+        w.wait(0.2, at: Vec2(725, 500))
+        #expect(w.cat.gap(to: Vec2(725, 500)) > 1, "with its paws next to the pointer, not under it: \(w.cat.gap(to: Vec2(725, 500))) points")
         w.wait(2.5, at: Vec2(725, 500))
         #expect(w.cat.clip == .sit || w.cat.clip == .idle)
     }

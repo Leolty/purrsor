@@ -3,25 +3,25 @@ import Foundation
 import Metal
 import simd
 
-public enum Coat: String, CaseIterable, Sendable { case black, orange }
-
-/// Everything needed to draw one frame of the cat.
+/// Everything needed to draw one frame of the cat, or of whoever takes its place.
 public struct CatFrame {
     public var pose: Pose
     /// Direction the cat faces on screen, in degrees: 0 right, 90 towards the viewer, 180 left, 270 away.
     public var heading: Float
-    public var coat: Coat
+    public var pet: Pet
     /// Position of the loading spinner from 0 to 1, or nil when it is not shown.
     public var spinner: Float?
-    public var build = Proportions.standard
 
-    public init(pose: Pose, heading: Float = 135, coat: Coat = .black, spinner: Float? = nil) {
-        self.pose = pose; self.heading = heading; self.coat = coat; self.spinner = spinner
+    public init(pose: Pose, heading: Float = 135, pet: Pet = .black, spinner: Float? = nil) {
+        self.pose = pose; self.heading = heading; self.pet = pet; self.spinner = spinner
     }
+
+    /// Someone in the middle of an animation.
+    public init(_ pet: Pet, _ clip: Clip, at u: Float, heading: Float = 135) { self.init(pose: pet.poses(clip, u), heading: heading, pet: pet) }
 
     /// Fills the shader's uniform block. `scale` is pixels per cat unit, `origin` the ground point in pixels.
     func uniforms(scale: Float, origin: Vec2) -> [Vec4] {
-        let s = Skeleton(pose, build), p = pose, m = Camera.basis(heading: heading)
+        let build = pet.build, look = pet.look, s = Skeleton(pose, build), p = pose, m = Camera.basis(heading: heading)
         var u = [Vec4](repeating: .zero, count: Slot.count.rawValue)
         func at(_ v: Vec3, _ r: Float) -> Vec4 { Vec4(m * v, r) }
         /// Sphere around a run of joints that are already in place.
@@ -31,7 +31,7 @@ public struct CatFrame {
             let c = (lo + hi) / 2
             return Vec4(c, range.map { simd_distance(Vec3(u[$0].x, u[$0].y, u[$0].z), c) + u[$0].w }.max() ?? 0)
         }
-        u[Slot.view.rawValue] = Vec4(origin.x, origin.y, 1 / scale, coat == .orange ? 1 : 0)
+        u[Slot.view.rawValue] = Vec4(origin.x, origin.y, 1 / scale, 0)
         u[Slot.face.rawValue] = Vec4(p[.eyes], p[.mouth], p[.happy], p[.dizzy])
         u[Slot.style.rawValue] = Vec4(CatFrame.outline, 0.26, spinner ?? -1, p[.ball])
         u[Slot.up.rawValue] = Vec4(Camera.ground(Vec3(0, 0, 1)), 0)
@@ -60,13 +60,27 @@ public struct CatFrame {
         u[Slot.earShape.rawValue] = build.earShape
         u[Slot.headBlend.rawValue] = build.headBlend
         u[Slot.bodyBlend.rawValue] = Vec4(build.bodyBlend, 0)
+        let patches = look.patches.prefix(Look.mostPatches)
+        u[Slot.fur.rawValue] = Vec4(look.fur, look.pattern.rawValue)
+        u[Slot.marks.rawValue] = Vec4(look.marks, look.eyes.radius)
+        u[Slot.folds.rawValue] = Vec4(look.folds, look.eyes.inside == nil ? 0 : 1)
+        u[Slot.border.rawValue] = Vec4(look.border, Float(patches.count))
+        u[Slot.eyeRing.rawValue] = Vec4(look.eyes.ring, look.eyes.at.x)
+        u[Slot.eyeInside.rawValue] = Vec4(look.eyes.inside ?? .zero, look.eyes.at.y)
+        u[Slot.eyeLines.rawValue] = Vec4(look.eyes.lines, look.mouth)
+        for (i, patch) in patches.enumerated() {
+            let slot = Slot.patches.rawValue + i * 3
+            u[slot] = Vec4(patch.at, patch.part.rawValue)
+            u[slot + 1] = Vec4(patch.size, 0)
+            u[slot + 2] = Vec4(patch.color, 0)
+        }
         return u
     }
 
     /// Joints projected onto the screen (x right, y down, in cat units from the ground point), for placing effects.
     public struct Landmarks { public var head, headTop, frontLeft, frontRight: Vec2 }
     public var landmarks: Landmarks {
-        let s = Skeleton(pose, build), m = Camera.basis(heading: heading)
+        let s = Skeleton(pose, pet.build), m = Camera.basis(heading: heading)
         func at(_ v: Vec3) -> Vec2 { let q = m * v; return Vec2(q.x, -q.y) }
         return Landmarks(head: at(s.head), headTop: at(s.headTop), frontLeft: at(s.legs[0].foot), frontRight: at(s.legs[1].foot))
     }

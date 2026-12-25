@@ -70,7 +70,7 @@ import ServiceManagement
             menu.addItem(Item("Always Use It in \(front.localizedName ?? id)", on: isOn) { if isOn { p.pausedApps.remove(id) } else { p.pausedApps.insert(id) } })
         }
         menu.addItem(.separator())
-        menu.addItem(submenu("Cat", [Item("Black", on: p.coat == .black) { p.coat = .black }, Item("Orange", on: p.coat == .orange) { p.coat = .orange }]))
+        menu.addItem(submenu("Character", Pet.all.map { pet in Item(pet.name, on: p.pet == pet) { p.pet = pet } }))
         menu.addItem(submenu("Size", [0.5, 0.75, 1, 1.5, 2].map { size in Item("\(Int(size * 100))%", on: abs(p.size - size) < 0.01) { p.size = size } }))
         menu.addItem(submenu("Red Dot", [
             Item("Always", on: p.dot == .always) { p.dot = .always }, Item("Only When the Cat Is Away", on: p.dot == .automatic) { p.dot = .automatic }, Item("Never", on: p.dot == .never) { p.dot = .never },

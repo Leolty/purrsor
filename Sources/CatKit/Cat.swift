@@ -49,7 +49,8 @@ public struct Cat {
     public var naps = true
     /// Leaves out rolling and spinning, for people who have asked their Mac for less motion.
     public var calm = false
-    public var coat = Coat.black
+    /// Who it is. The cat by default.
+    public var pet = Pet.black { didSet { if pet != oldValue { berth = Berth.of(pet); nookKey = nil } } }
 
     // MARK: State
 
@@ -76,7 +77,7 @@ public struct Cat {
     private var body: Spring2
     private var facing = Spring(Cat.restHeading)
     private var zoom = Spring(1)
-    private var berth = Berth.standard
+    private var berth = Berth.of(.black)
     private var chase: Chase           // where the cat wants to stand
     private var nook: Float = 1        // how far from the pointer it waits, in cat units: a sleeping cat takes up other room than a standing one
     private var wantedNook: Float = 1, front: Float = 1
@@ -227,14 +228,13 @@ public struct Cat {
     /// Works out how far from the pointer the cat has to wait in its present pose for the gap to be the same as in every other.
     private mutating func measureNook() {
         let margin = margin
-        let pose: Clip = switch base { case .sit, .loading: .sit; case .lieDown, .sleep: .sleep; default: .idle }
+        var pose: Clip = switch base { case .sit, .loading: .sit; case .lieDown, .sleep: .sleep; default: .idle }
+        if action == .wake, actionTime < 0.66 { pose = .stretch }  // it takes a step back to stretch
         if let key = nookKey, key == (pose, margin, chase.side) { return }
         nookKey = (pose, margin, chase.side)
-        var frame = CatFrame(pose: pose.pose(at: 0.25), heading: chase.side > 0 ? Cat.restHeading : 180 - Cat.restHeading)
-        frame.build = berth.build
-        let a = radians(Chase.bearing)
-        wantedNook = Berth.reach(frame.silhouette, Vec2(-cos(a) * chase.side, sin(a)), margin)
-        front = frame.silhouette.reach(Vec2(-chase.side, 0))
+        let outline = CatFrame(pet, pose, at: 0.25, heading: chase.side > 0 ? Cat.restHeading : 180 - Cat.restHeading).silhouette, a = radians(Chase.bearing)
+        wantedNook = Berth.reach(outline, Vec2(-cos(a) * chase.side, sin(a)), margin)
+        front = outline.reach(Vec2(-chase.side, 0))
     }
 
     /// Moves and turns the cat, unless it is busy with a trick.
@@ -251,13 +251,14 @@ public struct Cat {
         let waits = 1 - ramp(70, 300, pace)
         eagerness = min(1, eagerness + dt / 0.6)
         measureNook()
-        nook += (wantedNook - nook) * (1 - exp(-dt * 7))
+        let most: Float = action == .wake ? 0.7 * dt : 1  // shuffles back without interrupting itself
+        nook += clamp((wantedNook - nook) * (1 - exp(-dt * 7)), -most, most)
         let omega = lerp(10, 45, ease(eagerness)), before = chase.spot * scale
         chase.step(dt, moved / scale, berth, situation(waits: waits))
         // At a steady speed the spring trails by 2 / omega seconds, so the cat is sent ahead by as much. A mouse reports unevenly, so this must not follow its speed too closely.
         var goes = moved + chase.spot * scale - before
-        let most = simd_length(moved)
-        if simd_length(goes) > most { goes *= most / simd_length(goes) }
+        let limit = simd_length(moved)
+        if simd_length(goes) > limit { goes *= limit / simd_length(goes) }
         lead += (2 / omega / dt * goes - lead) * (1 - exp(-dt * 20))
         body.step(to: pointer + chase.spot * scale + lead, omega: omega, dt: dt)
 
@@ -331,9 +332,9 @@ public struct Cat {
 
     /// Works out the pose. Whenever the cat changes what it does, the difference to the last pose fades away over a few frames, so nothing ever jumps.
     private mutating func compose(_ dt: Float) {
-        var target = base.pose(at: baseTime)
+        var target = pet.poses(base, baseTime)
         if let a = action {
-            let top = a.pose(at: actionTime)
+            let top = pet.poses(a, actionTime)
             if isMoving, let weights = Cat.overlays[a] {
                 target.values += (top.values - target.values) * weights
                 for c in [Channel.happy, .dizzy, .ball] { target[c] = top[c] }
@@ -369,7 +370,7 @@ public struct Cat {
     // MARK: Drawing
 
     public var frame: CatFrame {
-        CatFrame(pose: shown, heading: facing.x, coat: coat, spinner: isLoading ? fract(floor(clock * 10) / 8) : nil)
+        CatFrame(pose: shown, heading: facing.x, pet: pet, spinner: isLoading ? fract(floor(clock * 10) / 8) : nil)
     }
 }
 

@@ -13,7 +13,7 @@ final class SystemPointer: @unchecked Sendable {
     private typealias Seed = @convention(c) () -> Int32
     private typealias ReadScale = @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
 
-    private static func find<T>(_ name: String, as type: T.Type) -> T? {
+    static func find<T>(_ name: String, as type: T.Type) -> T? {
         dlsym(UnsafeMutableRawPointer(bitPattern: -2), name).map { unsafeBitCast($0, to: type) }  // -2 is RTLD_DEFAULT
     }
 
@@ -99,8 +99,11 @@ final class SystemPointer: @unchecked Sendable {
     /// How large the person wants their pointer, from the Mac's accessibility settings. 1 is normal.
     private(set) var size: CGFloat = 1
     private var lastSeed: Int32 = -1, lastLook: CFTimeInterval = 0, lastSize: CFTimeInterval = 0
-    private lazy var arrow = Self.outline(of: NSCursor.arrow.image)
-    private lazy var hand = Self.outline(of: NSCursor.pointingHand.image)
+    /// The Mac's shapes that have a counterpart, and one that is easily mistaken for them.
+    private lazy var known: [(look: Look?, hotSpot: CGPoint, mask: [UInt8])] = {
+        let all: [(Look?, NSCursor)] = [(.arrow, .arrow), (.hand, .pointingHand), (.beam, .iBeam), (nil, .openHand)]
+        return all.compactMap { look, cursor in Self.outline(of: cursor.image).map { (look, cursor.hotSpot, $0) } }
+    }()
 
     /// Looks at the Mac's pointer if it has changed. Returns true when it has.
     func update(now: CFTimeInterval) -> Bool {
@@ -129,9 +132,10 @@ final class SystemPointer: @unchecked Sendable {
         let image = cursor.image, size = image.size
         guard size.width > 1, size.height > 1, let mask = Self.outline(of: image) else { return .nothing }
         guard mask.contains(where: { $0 > 12 }) else { return .nothing }
-        func isLike(_ other: [UInt8]?) -> Bool { other.map { zip($0, mask).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) } < mask.count * 14 } ?? false }
-        if isLike(arrow) { return .arrow }
-        if isLike(hand) { return .hand }
+        // Apps may bring slightly different versions of these, but a click lands in about the same place.
+        let near = known.filter { hypot($0.hotSpot.x - cursor.hotSpot.x, $0.hotSpot.y - cursor.hotSpot.y) < 3 }
+        let unlike = near.map { shape in zip(shape.mask, mask).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) } }
+        if let least = unlike.min(), least < mask.count * 14, let i = unlike.firstIndex(of: least), let look = near[i].look { return look }
         if size.width <= 26, size.height >= 16, abs(cursor.hotSpot.x - size.width / 2) < 3, Self.isNarrow(mask) { return .beam }
         var rect = CGRect(origin: .zero, size: size)
         let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2

@@ -150,7 +150,7 @@ import Testing
     }
 
     @Test func drawsAnOrangeCat() throws {
-        let image = try CatRenderer().image(CatFrame(pose: Clip.idle.pose(at: 0), coat: .orange), width: 300, height: 300, scale: 80, origin: Vec2(150, 230))!
+        let image = try CatRenderer().image(CatFrame(.orange, .idle, at: 0), width: 300, height: 300, scale: 80, origin: Vec2(150, 230))!
         #expect(count(image) { r, g, b, a in a == 255 && r > 215 && g > 120 && g < 160 && b < 70 } > 4_000)
     }
 

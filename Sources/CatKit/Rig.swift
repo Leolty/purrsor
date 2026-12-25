@@ -39,7 +39,7 @@ public struct Skeleton {
         func leg(_ channel: Channel, from root: Vec3, forward: Float, side s: Float, bend: Float) -> Leg {
             let side = s * build.limb.x, bone = build.limb.z
             let i = channel.rawValue, lift = p.values[i + 2], free = lift > 0.4 || lift < -0.1
-            let hip = root + Vec3(forward, side, -build.limb.y), foot = Vec3(p.values[i], p.values[i + 1], lift + 0.145)
+            let hip = root + Vec3(forward, side, -build.limb.y), foot = Vec3(p.values[i], p.values[i + 1], lift + build.leg.z + 0.006)
             let half = simd_length(foot - hip) / 2, out = sqrt(max(0, bone * bone - half * half))
             let knee = (hip + foot) / 2 + Vec3(bend * 0.9, side > 0 ? 0.25 : -0.25, 0) * out
             let shin = foot - knee, along = free ? shin / max(1e-5, simd_length(shin)) : Vec3(1, 0, 0)

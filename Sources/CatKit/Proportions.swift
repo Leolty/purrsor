@@ -1,7 +1,7 @@
 import simd
 
-/// The cat's build: every size that is the same in all poses. Lengths are in cat units, in the frame of the part they belong to.
-public struct Proportions: Equatable {
+/// How someone is built: every size that is the same in all poses. Lengths are in cat units, in the frame of the part they belong to. These are the cat's.
+public struct Proportions: Equatable, Sendable {
     public var skull = Vec3(0.460, 0.563, 0.442)
     public var jaw = Vec3(0.324, 0.393, 0.316)
     public var jawAt = Vec3(0.105, 0, -0.084)

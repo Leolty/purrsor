@@ -28,8 +28,8 @@ struct Chase {
         /// The nearest place where the whole cat is on the screen.
         func inside(_ p: Vec2, _ berth: Berth) -> Vec2 {
             guard let yard else { return p }
-            let lo = (yard.min - pointer) / scale + Vec2(front, berth.height), hi = (yard.max - pointer) / scale - Vec2(front, 0.1)
-            return Vec2(clamp(p.x, lo.x, max(lo.x, hi.x)), clamp(p.y, lo.y, max(lo.y, hi.y)))
+            let lo: Vec2 = (yard.min - pointer) / scale + Vec2(front, berth.height), hi: Vec2 = (yard.max - pointer) / scale - Vec2(front, 0.1)
+            return simd_clamp(p, lo, simd_max(lo, hi))
         }
     }
 
@@ -69,7 +69,10 @@ struct Chase {
 
     /// Looks for a place to wait where the whole cat is on the screen.
     private mutating func findHome(_ berth: Berth, _ now: Situation) {
-        func place(_ a: Float) -> Vec2 { at(a) * lerp(berth.distance(-at(a), margin: now.margin, waits: 1, stride: 0), now.rest, 1 - ramp(8, 40, abs(a - Chase.bearing))) }
+        func place(_ a: Float) -> Vec2 {
+            let free: Float = berth.distance(-at(a), margin: now.margin, waits: 1, stride: 0), isBeside: Float = 1 - ramp(8, 40, abs(a - Chase.bearing))
+            return at(a) * lerp(free, now.rest, isBeside)
+        }
         guard let yard = now.yard else { home = place(Chase.bearing); return }
         // To the right if there is room, and once on the left only back when there is plenty.
         let wide = now.rest + berth.back + (side > 0 ? 0 : 0.6)
@@ -92,8 +95,9 @@ struct Chase {
         let mirror = Vec2(side, 1), goal = Chase.bearing(home * mirror), waits = now.waits
         /// How far from the pointer the cat has to stand in direction `d` from there.
         func room(_ d: Vec2) -> Float {
-            let free = berth.distance(-d, margin: now.margin, waits: waits, stride: now.stride)
-            return lerp(free, simd_length(home), waits * (1 - ramp(8, 40, abs(wrapDegrees(Chase.bearing(d * mirror) - goal)))))
+            let free: Float = berth.distance(-d, margin: now.margin, waits: waits, stride: now.stride), off: Float = abs(wrapDegrees(Chase.bearing(d * mirror) - goal))
+            let isBeside: Float = waits * (1 - ramp(8, 40, off))
+            return lerp(free, simd_length(home), isBeside)
         }
 
         let quick: Float = 10 * dt, step = simd_length(moved)  // the most a cat can dodge or catch up in this frame, and what the pointer moved
@@ -102,17 +106,22 @@ struct Chase {
         if simd_length(spot) < 0.01 { spot = Vec2(0, -0.01) }
         var far = simd_length(spot)
         // At speed it leaves a little more room, because it cannot stop as suddenly as a hand.
-        let enough = room(spot), wanted = enough + max(0.012 * now.pace, Chase.delay * now.pace - enough * now.scale) / now.scale, isBehind = far > wanted
+        let enough: Float = room(spot), extra: Float = max(0.012 * now.pace, Chase.delay * now.pace - enough * now.scale)
+        let wanted: Float = enough + extra / now.scale, isBehind = far > wanted
         pull = clamp(pull + (isBehind ? dt : -dt) / Chase.takeOff, 0, 1)
         if isBehind {
             // ... until it has fallen too far behind.
-            let sprint = (far - wanted) * (1 - exp(-dt * 12 * ease(now.chase)))
-            spot *= max(wanted, far - step * ease(pull) - max(quick, sprint)) / far
+            let hurry: Float = 1 - exp(-dt * 12 * ease(now.chase)), sprint: Float = (far - wanted) * hurry
+            let closer: Float = far - step * ease(pull) - max(quick, sprint)
+            spot *= max(wanted, closer) / far
         } else {
             // It gets out of the way of a slow pointer, by the nearest side. A fast one may run right through between its legs.
             func open(_ s: Vec2) -> Float { simd_length(s) / room(s) }
-            let slope = Vec2(open(spot + Vec2(0.02, 0)) - open(spot - Vec2(0.02, 0)), open(spot + Vec2(0, 0.02)) - open(spot - Vec2(0, 0.02))) / 0.04, steep = max(simd_length(slope), 0.05)
-            spot += slope / steep * min(quick, max(0, 1 - open(spot)) / steep * (1 - exp(-dt * 60 * waits)))
+            let e = Vec2(0.02, 0), n = Vec2(0, 0.02)
+            let across: Float = open(spot + e) - open(spot - e), along: Float = open(spot + n) - open(spot - n)
+            let slope = Vec2(across, along) / 0.04, steep: Float = max(simd_length(slope), 0.05)
+            let hurry: Float = 1 - exp(-dt * 60 * waits), missing: Float = max(0, 1 - open(spot)) / steep
+            spot += slope / steep * min(quick, missing * hurry)
         }
 
         // When the pointer stops, the cat walks around it to its usual place: behind the pointer if it comes from the other side, straight up if it comes from below. Under a low roof it passes in front.
@@ -129,11 +138,13 @@ struct Chase {
         }
         var walk = Spring(way, velocity: -orbit)
         walk.step(to: 0, omega: 15, dt: dt)
-        orbit = clamp(-walk.v, 0, min(14, orbit + 130 * dt)) * waits * (1 - ramp(1.3, 2.5, far / room(spot)))  // coming from far away, it runs straight to the pointer first
+        let isNear: Float = 1 - ramp(1.3, 2.5, far / room(spot))  // coming from far away, it runs straight to the pointer first
+        orbit = clamp(-walk.v, 0, min(14, orbit + 130 * dt)) * waits * isNear
         if first > 1e-4 { angle -= part * min(Float(parts), orbit * dt / first) }
         spot = at(angle) * far
         // The last few steps lead exactly home.
-        spot += (home - spot) * (1 - exp(-dt * 20 * waits * (1 - ramp(8, 40, abs(angle - goal)))))
+        let isBeside: Float = 1 - ramp(8, 40, abs(angle - goal)), settles: Float = 1 - exp(-dt * 20 * waits * isBeside)
+        spot += (home - spot) * settles
 
         // It never leaves the screen, whatever the pointer does.
         spot = now.inside(spot, berth)

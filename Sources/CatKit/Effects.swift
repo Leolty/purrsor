@@ -39,7 +39,7 @@ public enum Effects {
         c.setLineCap(.round)
         c.setLineJoin(.round)
         switch clip {
-        case .meow: bubble(u, at, c, area)
+        case .meow: bubble(cat.pet.word, u, at, c, area)
         case .purr:
             wobble(u, at, c)
             if !still { hearts(u, at, c) }
@@ -56,14 +56,40 @@ public enum Effects {
     // MARK: Meow
 
     private static let letters: [Character: (advance: CGFloat, strokes: [[(CGFloat, CGFloat)]])] = [
-        "M": (1.12, [[(0, 1), (0.12, 0.02), (0.42, 0.62), (0.74, 0), (0.9, 1)]]),
+        "A": (0.98, [[(0, 1), (0.38, 0), (0.78, 1)], [(0.14, 0.66), (0.64, 0.62)]]),
+        "B": (0.86, [[(0.08, 0.02), (0.06, 0.98)], [(0.04, 0.04), (0.46, 0.06), (0.58, 0.24), (0.42, 0.44), (0.1, 0.48), (0.52, 0.54), (0.64, 0.74), (0.48, 0.95), (0.04, 0.97)]]),
+        "C": (0.92, [[(0.72, 0.16), (0.46, 0.02), (0.16, 0.18), (0.04, 0.54), (0.2, 0.9), (0.5, 0.98), (0.74, 0.82)]]),
+        "D": (0.94, [[(0.08, 0.03), (0.06, 0.97)], [(0.02, 0.04), (0.42, 0.06), (0.7, 0.3), (0.72, 0.62), (0.5, 0.9), (0.04, 0.97)]]),
         "E": (0.86, [[(0.62, 0.03), (0.06, 0.08), (0.1, 0.95), (0.68, 0.9)], [(0.08, 0.5), (0.56, 0.46)]]),
+        "F": (0.8, [[(0.62, 0.03), (0.06, 0.07), (0.08, 1)], [(0.07, 0.5), (0.52, 0.46)]]),
+        "G": (0.96, [[(0.72, 0.16), (0.44, 0.02), (0.14, 0.2), (0.04, 0.56), (0.2, 0.9), (0.52, 0.98), (0.74, 0.8), (0.74, 0.56), (0.44, 0.56)]]),
+        "H": (0.94, [[(0.06, 0), (0.08, 1)], [(0.7, 0), (0.68, 1)], [(0.08, 0.5), (0.68, 0.47)]]),
+        "I": (0.34, [[(0.1, 0.02), (0.08, 0.98)]]),
+        "J": (0.74, [[(0.5, 0.02), (0.52, 0.7), (0.36, 0.96), (0.12, 0.92), (0.02, 0.72)]]),
+        "K": (0.88, [[(0.08, 0), (0.06, 1)], [(0.64, 0.02), (0.1, 0.54), (0.68, 0.98)]]),
+        "L": (0.78, [[(0.1, 0), (0.06, 0.94), (0.62, 0.92)]]),
+        "M": (1.12, [[(0, 1), (0.12, 0.02), (0.42, 0.62), (0.74, 0), (0.9, 1)]]),
+        "N": (0.94, [[(0.04, 1), (0.08, 0.02), (0.66, 0.96), (0.7, 0)]]),
         "O": (1.02, [[(0.42, 0.02), (0.12, 0.2), (0.03, 0.55), (0.2, 0.92), (0.5, 0.98), (0.78, 0.75), (0.82, 0.35), (0.62, 0.06), (0.42, 0.02)]]),
+        "P": (0.82, [[(0.1, 1), (0.08, 0.04), (0.48, 0.04), (0.64, 0.26), (0.5, 0.5), (0.1, 0.54)]]),
+        "Q": (1.04, [[(0.42, 0.02), (0.12, 0.2), (0.03, 0.55), (0.2, 0.92), (0.5, 0.98), (0.78, 0.75), (0.82, 0.35), (0.62, 0.06), (0.42, 0.02)], [(0.54, 0.7), (0.88, 1.06)]]),
+        "R": (0.88, [[(0.1, 1), (0.08, 0.04), (0.48, 0.04), (0.64, 0.26), (0.5, 0.48), (0.1, 0.54)], [(0.36, 0.53), (0.68, 0.99)]]),
+        "S": (0.8, [[(0.6, 0.14), (0.36, 0.01), (0.1, 0.16), (0.16, 0.4), (0.5, 0.56), (0.62, 0.78), (0.4, 0.98), (0.04, 0.88)]]),
+        "T": (0.88, [[(0, 0.05), (0.74, 0.02)], [(0.38, 0.04), (0.36, 1)]]),
+        "U": (0.92, [[(0.06, 0), (0.08, 0.66), (0.26, 0.96), (0.5, 0.94), (0.68, 0.66), (0.7, 0)]]),
+        "V": (0.9, [[(0.02, 0), (0.38, 0.98), (0.74, 0)]]),
         "W": (1.2, [[(0, 0.04), (0.22, 0.96), (0.5, 0.36), (0.76, 0.95), (1.02, 0)]]),
+        "X": (0.86, [[(0.04, 0.02), (0.68, 0.98)], [(0.68, 0), (0.02, 1)]]),
+        "Y": (0.86, [[(0.02, 0), (0.36, 0.48)], [(0.72, 0), (0.3, 1)]]),
+        "Z": (0.86, [[(0.04, 0.06), (0.66, 0.03), (0.04, 0.95), (0.7, 0.94)]]),
         "!": (0.3, [[(0.2, -0.08), (0.1, 0.62)], [(0.05, 0.93), (0.06, 0.95)]]),
+        "?": (0.7, [[(0.06, 0.2), (0.26, 0.01), (0.54, 0.1), (0.54, 0.34), (0.28, 0.5), (0.26, 0.66)], [(0.24, 0.93), (0.25, 0.95)]]),
+        " ": (0.45, []),
     ]
+    /// Whether every letter of a word can be written.
+    static func canWrite(_ word: String) -> Bool { word.allSatisfy { letters[$0] != nil } }
 
-    private static func bubble(_ u: Float, _ at: CatFrame.Landmarks, _ c: CGContext, _ area: CGRect) {
+    private static func bubble(_ word: String, _ u: Float, _ at: CatFrame.Landmarks, _ c: CGContext, _ area: CGRect) {
         let alpha = saturate(min(u / 0.10, (0.98 - u) / 0.10))
         let beat = 0.84 + 0.20 * pow(0.5 + 0.5 * wave(u * 2.2 - 0.05), 2)
         let s = CGFloat((0.72 + 0.28 * min(1, u / 0.14) + 0.03 * wave(u * 3)) * beat)
@@ -101,13 +127,13 @@ public enum Effects {
             }
         }
         c.rotate(by: -0.015)
-        let word = "MEOW!", h: CGFloat = 0.35, jitter: [CGFloat] = [0, 0.03, -0.02, 0.02, -0.05]
-        var px = -word.reduce(0) { $0 + letters[$1]!.advance * h } / 2
-        for (i, letter) in word.enumerated() {
-            let glyph = letters[letter]!
+        let known = word.compactMap { letters[$0] }, wide = known.reduce(0) { $0 + $1.advance }
+        let h = min(0.35, 1.575 / max(wide, 0.1)), jitter: [CGFloat] = [0, 0.03, -0.02, 0.02, -0.05]
+        var px = -wide * h / 2
+        for (i, glyph) in known.enumerated() {
             for points in glyph.strokes {
                 let path = CGMutablePath()
-                path.addLines(between: points.map { CGPoint(x: px + $0.0 * h, y: -0.02 - h / 2 + ($0.1 + jitter[i]) * h) })
+                path.addLines(between: points.map { CGPoint(x: px + $0.0 * h, y: -0.02 - h / 2 + ($0.1 + jitter[i % jitter.count]) * h) })
                 stroke(path, 0.076, ink, c)
             }
             px += glyph.advance * h
@@ -269,8 +295,8 @@ extension CatRenderer {
     ///   - origin: the cat's ground point in pixels from the top left.
     ///   - disc: strength of the amber disc under the cat, from 0 to 1.
     ///   - still: leaves out hearts, which only make sense when they move.
-    public func portrait(_ clip: Clip, at u: Float, heading: Float = 135, coat: Coat = .black, width: Int, height: Int, scale: Float, origin: Vec2, disc: Float = 0, effects: Bool = true, still: Bool = false) -> CGImage? {
-        let frame = CatFrame(pose: clip.pose(at: u), heading: heading, coat: coat, spinner: clip == .loading ? fract(floor(u * 16) / 8) : nil)
+    public func portrait(_ clip: Clip, at u: Float, heading: Float = 135, pet: Pet = .black, width: Int, height: Int, scale: Float, origin: Vec2, disc: Float = 0, effects: Bool = true, still: Bool = false) -> CGImage? {
+        let frame = CatFrame(pose: pet.poses(clip, u), heading: heading, pet: pet, spinner: clip == .loading ? fract(floor(u * 16) / 8) : nil)
         guard let c = CGContext.canvas(width: width, height: height), let cat = image(frame, width: width, height: height, scale: scale, origin: origin) else { return nil }
         if disc > 0 {
             let r = CGSize(width: 1.30 * CGFloat(scale), height: 0.50 * CGFloat(scale))

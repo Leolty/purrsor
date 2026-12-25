@@ -11,7 +11,7 @@ import Foundation
 
     private let store: UserDefaults
 
-    @Published var coat: Coat { didSet { store.set(coat.rawValue, forKey: "coat") } }
+    @Published var pet: Pet { didSet { store.set(pet.id, forKey: "coat") } }  // all characters were cats when this key got its name
     @Published var size: Double { didSet { store.set(size, forKey: "size") } }
     @Published var sounds: Bool { didSet { store.set(sounds, forKey: "sounds") } }
     @Published var naps: Bool { didSet { store.set(naps, forKey: "naps") } }
@@ -24,7 +24,7 @@ import Foundation
 
     init(store: UserDefaults = .standard) {
         self.store = store
-        coat = store.string(forKey: "coat").flatMap(Coat.init) ?? .black
+        pet = Pet.named(store.string(forKey: "coat"))
         size = (store.object(forKey: "size") as? Double).map { min(max($0, Self.sizes.lowerBound), Self.sizes.upperBound) } ?? 1
         sounds = store.object(forKey: "sounds") as? Bool ?? true
         naps = store.object(forKey: "naps") as? Bool ?? true

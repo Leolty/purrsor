@@ -1,6 +1,6 @@
 /// Positions of values in the uniform block. The names are handed to the shader as `S_name`, so the two sides cannot drift apart.
 enum Slot: Int, CaseIterable {
-    /// Ground point in pixels, units per pixel, coat (0 black, 1 orange).
+    /// Ground point in pixels, units per pixel.
     case view = 0
     /// Eyes open, mouth open, happy, dizzy.
     case face
@@ -18,7 +18,11 @@ enum Slot: Int, CaseIterable {
     /// Spheres around the torso with its legs, and around the whole cat.
     case bodyBound, bound
     case skull, jaw, jawAt, earShape, headBlend, bodyBlend
-    case count
+    /// Colors, each with one more number: pattern, eye radius, whether eyes are filled, number of patches, eyes to the side, eyes up, mouth down.
+    case fur, marks, folds, border, eyeRing, eyeInside, eyeLines
+    /// Three for each patch: where and on which part, how large, which color.
+    case patches = 64
+    case count = 88
 }
 
 enum ShaderSource {
@@ -116,32 +120,52 @@ enum ShaderSource {
         return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
     }
 
-    constant float3 kBlack = float3(0.012), kOrange = float3(0.922, 0.549, 0.200), kStripe = float3(0.765, 0.380, 0.067), kAmber = float3(0.885, 0.710, 0.275);
+    // Which part a point on the surface belongs to, and how far along that part it is.
+    struct Place { int part; int limb; float along; };
+    constant int kHead = 0, kBody = 1, kLeg = 2, kTail = 3;  // as in Look.Patch.Part
 
-    static float3 tabby(float3 p, float3 h, float px, constant float4 *U) {
+    static Place place(float3 p, float3 h, constant float4 *U) {
         float dh = head(h, U), db = torso(p, U), dt = tail(p, U), dl = 9.0;
-        int leg_ = 0;
-        for (int i = 0; i < 4; i++) { float q = leg(p, U + S_legs + i * 4); if (q < dl) { dl = q; leg_ = i; } }
+        int limb = 0;
+        for (int i = 0; i < 4; i++) { float q = leg(p, U + S_legs + i * 4); if (q < dl) { dl = q; limb = i; } }
         float nearest = min(min(dh, db), min(dt, dl));
-        if (dt <= nearest + 0.004) {  // rings, and a dark tip
+        if (dt <= nearest + 0.004) {
             float best = 9.0, at = 0.0;
             for (int i = 0; i < 12; i++) {
                 float3 pa = p - U[S_tail + i].xyz, ba = U[S_tail + i + 1].xyz - U[S_tail + i].xyz;
                 float t = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0), q = length(pa - ba * t);
                 if (q < best) { best = q; at = (float(i) + t) / 12.0; }
             }
-            float s = abs(fract(at * 6.2 + 0.35) - 0.5);
-            float3 c = mix(kOrange, kStripe, (1.0 - smoothstep(0.13 - px * 3.0, 0.13 + px * 3.0, s)) * step(0.12, at));
-            return mix(c, kStripe, smoothstep(0.93 - px, 0.93 + px, at));
+            return { kTail, 0, at };
         }
         if (dl <= nearest + 0.004 && db > 0.03) {
-            float3 a = U[S_legs + leg_ * 4 + 1].xyz, c = U[S_legs + leg_ * 4 + 2].xyz;
-            float s = dot(p - a, c - a) / dot(c - a, c - a);
-            float side = dot(normalize(p - mix(a, c, clamp(s, 0.0, 1.0))), U[S_bodyY].xyz) * ((leg_ == 0 || leg_ == 2) ? 1.0 : -1.0);
-            float w = 0.085 * smoothstep(-0.15, 0.55, side), q = min(abs(s - 0.42 + side * 0.08), abs(s - 0.86 + side * 0.08));
-            return mix(kOrange, kStripe, (1.0 - smoothstep(w - px * 2.0, w + px * 2.0, q)) * step(0.01, w));
+            float3 a = U[S_legs + limb * 4 + 1].xyz, c = U[S_legs + limb * 4 + 2].xyz;
+            return { kLeg, limb, dot(p - a, c - a) / dot(c - a, c - a) };
         }
-        if (dh < db + 0.02) {
+        return { dh < db + 0.02 ? kHead : kBody, 0, 0.0 };
+    }
+
+    // A point in the body's own frame.
+    static float3 toBody(float3 p, constant float4 *U) {
+        float3 b = p - U[S_spine + 1].xyz;
+        return float3(dot(b, U[S_bodyX].xyz), dot(b, U[S_bodyY].xyz), dot(b, U[S_bodyZ].xyz));
+    }
+
+    static float3 tabby(Place at, float3 p, float3 h, float px, constant float4 *U) {
+        float3 fur = U[S_fur].xyz, marks = U[S_marks].xyz;
+        if (at.part == kTail) {  // rings, and a dark tip
+            float s = abs(fract(at.along * 6.2 + 0.35) - 0.5);
+            float3 c = mix(fur, marks, (1.0 - smoothstep(0.13 - px * 3.0, 0.13 + px * 3.0, s)) * step(0.12, at.along));
+            return mix(c, marks, smoothstep(0.93 - px, 0.93 + px, at.along));
+        }
+        if (at.part == kLeg) {
+            float3 a = U[S_legs + at.limb * 4 + 1].xyz, c = U[S_legs + at.limb * 4 + 2].xyz;
+            float s = at.along;
+            float side = dot(normalize(p - mix(a, c, clamp(s, 0.0, 1.0))), U[S_bodyY].xyz) * ((at.limb == 0 || at.limb == 2) ? 1.0 : -1.0);
+            float w = 0.085 * smoothstep(-0.15, 0.55, side), q = min(abs(s - 0.42 + side * 0.08), abs(s - 0.86 + side * 0.08));
+            return mix(fur, marks, (1.0 - smoothstep(w - px * 2.0, w + px * 2.0, q)) * step(0.01, w));
+        }
+        if (at.part == kHead) {
             float s = 9.0, sy = abs(h.y);
             if (h.x > 0.02) {  // three marks on the forehead
                 float t = clamp((h.z - 0.21) / 0.23, 0.0, 1.0);
@@ -153,22 +177,36 @@ enum ShaderSource {
                 s = min(s, line(h.xz, float2(0.12, -0.20), float2(-0.05, -0.19)) - 0.024 * sin(t * 3.14) - 0.002);
             }
             if (h.x < -0.06 && h.z < 0.42) s = min(s, (abs(fract(h.z * 4.4 + 0.2) - 0.5) - 0.17 * smoothstep(0.36, 0.05, sy)) * 0.22);  // back of the head
-            return mix(kOrange, kStripe, 1.0 - smoothstep(-px, px, s));
+            return mix(fur, marks, 1.0 - smoothstep(-px, px, s));
         }
-        float3 b = p - U[S_spine + 1].xyz;
-        b = float3(dot(b, U[S_bodyX].xyz), dot(b, U[S_bodyY].xyz), dot(b, U[S_bodyZ].xyz));
+        float3 b = toBody(p, U);
         float along = b.x + 0.10 * b.z + 0.05 * sin(b.z * 7.0), w = 0.215 * smoothstep(-0.26, 0.40, b.z), q = abs(fract(along * 4.6 + 0.18) - 0.5);
-        return mix(kOrange, kStripe, (1.0 - smoothstep(w - px * 6.0, w + px * 6.0, q)) * step(0.012, w));
+        return mix(fur, marks, (1.0 - smoothstep(w - px * 6.0, w + px * 6.0, q)) * step(0.012, w));
+    }
+
+    // Areas in another color: eggs that are fixed to the head or the body, or everything from some point of a leg or the tail on.
+    static float3 patched(float3 c, Place at, float3 p, float3 h, float px, constant float4 *U) {
+        for (int i = 0; i < int(U[S_border].w); i++) {
+            float4 where = U[S_patches + i * 3];
+            if (int(where.w) != at.part) continue;
+            float d;
+            if (at.part == kLeg || at.part == kTail) d = (where.x - at.along) * 0.3;
+            else {
+                float3 q = at.part == kHead ? h : toBody(p, U);
+                d = ellipsoid(float3(q.x, abs(q.y), q.z) - where.xyz, U[S_patches + i * 3 + 1].xyz);
+            }
+            c = mix(c, U[S_patches + i * 3 + 2].xyz, inside(d, px));
+        }
+        return c;
     }
 
     // Eyes, mouth and loading spinner, painted on the front of the head.
     static float3 face(float3 c, float3 h, float px, constant float4 *U) {
-        bool orange = U[S_view].w > 0.5;
         float open = U[S_face].x, mouth = U[S_face].y;
-        float R = orange ? 0.118 : 0.1155, W = 0.0205 + max(0.0, px - 0.0125) * 0.35;
-        float3 ink = orange ? float3(0.10, 0.045, 0.02) : kAmber;
+        float R = U[S_marks].w, W = 0.0205 + max(0.0, px - 0.0125) * 0.35;
+        float3 ink = U[S_eyeLines].xyz;
         float s = h.y >= 0.0 ? 1.0 : -1.0;
-        float2 q = float2(abs(h.y) - 0.215, h.z - 0.045);
+        float2 q = float2(abs(h.y) - U[S_eyeRing].w, h.z - U[S_eyeInside].w);
         float r = length(q);
         if (U[S_face].w > 0.5) {  // dizzy spirals
             float a = atan2(q.y, q.x) / 6.28318, d = abs(fract(r / 0.047 - a * s) - 0.5) * 0.047 - 0.0125;
@@ -179,15 +217,18 @@ enum ShaderSource {
             c = mix(c, ink, inside(d, px) * (1.0 - smoothstep(-0.06, 0.06, abs(a) - 1.25)));
         } else if (open > 0.12) {
             float lid = mix(-R * 0.62, R + 0.05, open), d = max(r - R, q.y - lid);
-            if (orange && open > 0.3) c = mix(mix(c, float3(0.03), inside(d, px)), float3(0.98, 0.95, 0.84), inside(abs(d) - W, px));
-            else c = mix(c, ink, inside(abs(d) - W, px));
+            if (open <= 0.3) c = mix(c, ink, inside(abs(d) - W, px));
+            else {
+                if (U[S_folds].w > 0.5) c = mix(c, U[S_eyeInside].xyz, inside(d, px));
+                c = mix(c, U[S_eyeRing].xyz, inside(abs(d) - W, px));
+            }
         } else {  // closed
             float2 e = q - float2(0.0, 0.055);
             float a = atan2(e.x, -e.y), d = abs(length(e) - 0.125) - W * 1.05;
             c = mix(c, ink, inside(d, px) * (1.0 - smoothstep(-0.05, 0.05, abs(a) - 0.92)));
         }
         if (mouth > 0.05) {
-            float2 m = float2(h.y, h.z + 0.135 + 0.03 * mouth);
+            float2 m = float2(h.y, h.z + U[S_eyeLines].w + 0.03 * mouth);
             float hh = 0.165 * mouth + 0.015, hw = 0.155;
             float2 e = float2(m.x / (hw * (1.0 - 0.35 * clamp(-m.y / hh, 0.0, 1.0))), m.y / hh);
             float d = max(length(e) - 1.0, (m.y - hh * 0.55) / hh) * min(hh, hw), fy = hh * 0.55 - m.y;
@@ -259,7 +300,7 @@ enum ShaderSource {
 
     fragment float4 cat_fragment(Raster in [[stage_in]], constant float4 *U [[buffer(0)]]) {
         float px = U[S_view].z, ring = U[S_style].x;
-        float2 at = in.position.xy - U[S_view].xy, sp = float2(at.x, -at.y) * px;
+        float2 sp = (in.position.xy - U[S_view].xy) * float2(px, -px);
 
         // March towards the cat, remembering how closely the ray passes anything on the way.
         float nearest = 1e3, passed = 1e3, last = 1e3, passedDepth = 0.0, lastDepth = 0.0;
@@ -285,20 +326,24 @@ enum ShaderSource {
 
         float shadow = groundShadow(sp, U) * U[S_style].y;
         float outline = hit ? 1.0 : 1.0 - smoothstep(ring - px * 0.7, ring + px * 0.7, nearest);
-        float4 result = float4(float3(0.957, 0.957, 0.949) * outline, outline);
+        float4 result = float4(U[S_border].xyz * outline, outline);
         result.a += shadow * (1.0 - outline);
         float cover = hit ? 1.0 : 1.0 - smoothstep(0.0, px * 1.2, nearest);
         if (cover <= 0.0) return result;
 
-        bool orange = U[S_view].w > 0.5;
-        float3 h = toHead(p, U), color = orange ? tabby(p, h, px, U) : kBlack;
+        float3 h = toHead(p, U), color = U[S_fur].xyz;
+        if (U[S_fur].w > 0.5 || U[S_border].w > 0.5) {
+            Place at = place(p, h, U);
+            if (U[S_fur].w > 0.5) color = tabby(at, p, h, px, U);
+            color = patched(color, at, p, h, px, U);
+        }
         if (h.x > 0.0 && head(h, U) <= min(torso(p, U), tail(p, U)) + 0.02) color = face(color, h, px, U);
 
         float gap = passedDepth - p.z, w = 0.0105 * smoothstep(0.16, 0.40, gap);
         float mark = clamp((w * 2.0 - passed) / px + 0.5, 0.0, 1.0) * smoothstep(0.0, px * 0.8, w);
         mark = max(mark, max(headLine(sp, p, px, U), tailLine(sp, p, px, U)));
         for (int i = 0; i < 4; i++) mark = max(mark, legLine(sp, p, px, U + S_legs + i * 4));
-        color = mix(color, orange ? float3(0.70, 0.33, 0.07) : float3(0.255), mark * (1.0 - U[S_style].w));
+        color = mix(color, U[S_folds].xyz, mark * (1.0 - U[S_style].w));
         return mix(result, float4(color, 1.0), cover);
     }
     """#

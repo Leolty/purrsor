@@ -1,29 +1,30 @@
 import Foundation
+import os
 import simd
 
 /// How far a character's feet have to be from the pointer to leave it in plain view, for every direction.
 ///
-/// A picture reaches far up from the feet, less far to the sides, and hardly at all below them. How far exactly is measured on the character's own outline, so this works for any build.
+/// A picture reaches far up from the feet, less far to the sides, and hardly at all below them. How far exactly is measured on the character's own outline, so this works for everyone.
 struct Berth {
     static let directions = 72
     /// Free space between a point and the outline, in cat units, for which distances are worked out. Those in between are interpolated.
     private static let margins: [Float] = [0.1, 0.4, 0.9]
 
-    /// The build this belongs to.
-    let build: Proportions
     /// How far the picture reaches above the feet, and away from the pointer, while the character waits.
     let height: Float, back: Float
     private let waiting: [Vec3], walking: [Vec3], running: [Vec3]
 
-    static let standard = Berth(.standard)
+    private static let known = OSAllocatedUnfairLock(initialState: [Pet.ID: Berth]())
+    /// Measures everyone only once.
+    static func of(_ pet: Pet) -> Berth {
+        if let berth = known.withLock({ $0[pet.id] }) { return berth }
+        let berth = Berth(pet)
+        known.withLock { $0[pet.id] = berth }
+        return berth
+    }
 
-    init(_ build: Proportions) {
-        self.build = build
-        func frame(_ clip: Clip, _ u: Float, _ heading: Float) -> CatFrame {
-            var f = CatFrame(pose: clip.pose(at: u), heading: heading)
-            f.build = build
-            return f
-        }
+    init(_ pet: Pet) {
+        func frame(_ clip: Clip, _ u: Float, _ heading: Float) -> CatFrame { CatFrame(pet, clip, at: u, heading: heading) }
         let phases = stride(from: Float(0), to: 1, by: 0.25)
         /// For every direction the largest distance that any of the pictures asks for.
         func table(_ pictures: (Vec2) -> [CatFrame]) -> [Vec3] {

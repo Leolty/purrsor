@@ -34,6 +34,9 @@ import QuartzCore
     private var at = CGPoint.zero
     private var frames = 0
     private var isMenuOpen = false
+    /// What the cat is waiting for, with a spinner on its forehead.
+    private enum Wait { case appStarts, appIsStuck }
+    private var waits: Set<Wait> = [] { didSet { if waits.isEmpty != oldValue.isEmpty { cat.handle(.loading(!waits.isEmpty)) } } }
     private var presence: Presence
     private var laser = Laser(), picture: SystemPointer.Picture?
     private var catOpacity: Float = 0, laserOpacity: Float = 0
@@ -55,6 +58,7 @@ import QuartzCore
             self?.presence.usedMouse(for: event, at: CACurrentMediaTime())
             self?.cat.handle(event)
         }
+        inputs.onLaunch = { [weak self] in self?.wait(for: .appStarts, $0) }
         inputs.onKey = { [weak self] in self?.presence.pressedKey(at: CACurrentMediaTime(), isShortcut: $0) }
         inputs.onMenu = { [weak self] isOpen in
             #if DEBUG
@@ -99,6 +103,7 @@ import QuartzCore
         laserOpacity = 0
         frames = 0
         isMenuOpen = false
+        waits = []
         presence = Presence(at: Vec2(Float(at.x), Float(at.y)), time: CACurrentMediaTime())
         overlays.forEach { $0.open() }
         yarn?.isShown = true
@@ -128,7 +133,8 @@ import QuartzCore
     }
 
     private func applyPreferences() {
-        cat.coat = preferences.coat
+        cat.pet = preferences.pet
+        sounds.pet = preferences.pet
         cat.size = Float(preferences.size)
         cat.naps = preferences.naps
         presence.hidesWhileTyping = preferences.hidesWhileTyping
@@ -283,8 +289,21 @@ import QuartzCore
         presence.isBlank = if case .nothing = pointer.look { true } else { false }
         guard now - lastCheck > 1 else { return }
         lastCheck = now
-        if presence.rest(at: now) < 2 { presence.isWatching = false } else if let here { presence.isWatching = Inputs.isWatching(on: here.bounds) }
-        if isMenuOpen, !Inputs.isMenuOnScreen() { isMenuOpen = false }
+        let rest = presence.rest(at: now), desk = Desk()
+        presence.isWatching = rest > 2 && here.map { desk.isWatching(on: $0.bounds) } ?? false
+        if isMenuOpen, !desk.hasMenu { isMenuOpen = false }
+        wait(for: .appIsStuck, desk.isStuck(at: at))
+        #if DEBUG
+        if rest > 2, rest < 4 { Rehearsal.note("desk: \(desk.summary)") }
+        #endif
+    }
+
+    private func wait(for what: Wait, _ on: Bool) {
+        guard on != waits.contains(what) else { return }
+        #if DEBUG
+        Rehearsal.note("waits: \(what) \(on)")
+        #endif
+        if on { waits.insert(what) } else { waits.remove(what) }
     }
 
     private var effectIsCalm: Bool { effect == nil || effect?.clip == .sleep }

@@ -53,7 +53,7 @@ import SwiftUI
         Tile(id: "Shake gently", clip: .purr, still: 0.18) { $0 == .action(.purr) },
         Tile(id: "Shake hard", clip: .spin, still: 0.74) { $0 == .action(.spin) },
         Tile(id: "Rest", clip: .sleep, still: 0.45) { $0 == .nap },
-        Tile(id: "Coat", clip: .idle, still: 0) { _ in false },
+        Tile(id: "Character", clip: .idle, still: 0) { _ in false },
     ]
     static let size = CGSize(width: 128, height: 118)
 
@@ -68,6 +68,9 @@ import SwiftUI
     private var busy = false, isOddFrame = false
 
     init(stage: Stage, preferences: Preferences) { self.stage = stage; self.preferences = preferences }
+
+    /// Whom the last tile offers.
+    static func next(after pet: Pet) -> Pet { Pet.all[((Pet.all.firstIndex(of: pet) ?? 0) + 1) % Pet.all.count] }
 
     /// Shows a tile's picture in a layer from now on.
     func show(_ id: String, in layer: CALayer) { layers[id] = layer; drawn[id] = nil }
@@ -89,7 +92,7 @@ import SwiftUI
         isOddFrame.toggle()
         let now = Tiles.all.first { $0.isActive(stage.activity) }?.id
         if now != active { active = now }
-        var jobs: [(id: String, clip: Clip, u: Float, coat: Coat, glow: Float, still: Bool)] = []
+        var jobs: [(id: String, clip: Clip, u: Float, pet: Pet, glow: Float, still: Bool)] = []
         for tile in Tiles.all {
             let on = tile.id == active
             let g = clamp((glow[tile.id] ?? 0) + (on ? 0.22 : -0.16), 0, 1)
@@ -97,17 +100,17 @@ import SwiftUI
             // An active tile starts from the beginning of its animation and a finished one goes back to its still.
             clock[tile.id] = on ? (clock[tile.id] ?? (tile.clip.loops ? tile.still * tile.clip.duration : 0)) + 1 / 30 : nil
             let u = clock[tile.id].map { t in tile.clip.loops || tile.clip == .stretch ? fract(t / tile.clip.duration) : min(1, t / tile.clip.duration) } ?? tile.still
-            let coat = tile.id == "Coat" ? (preferences.coat == .black ? Coat.orange : .black) : preferences.coat
-            let key = "\(u) \(coat) \(g)"
+            let pet = tile.id == "Character" ? Tiles.next(after: preferences.pet) : preferences.pet
+            let key = "\(u) \(pet.id) \(g)"
             let isBreathing = on && g == 1 && tile.clip == .sleep  // slow enough for half the frames
-            if drawn[tile.id] != key, !(isBreathing && isOddFrame) { drawn[tile.id] = key; jobs.append((tile.id, tile.clip, u, coat, g, !on)) }
+            if drawn[tile.id] != key, !(isBreathing && isOddFrame) { drawn[tile.id] = key; jobs.append((tile.id, tile.clip, u, pet, g, !on)) }
         }
         guard !jobs.isEmpty else { return }
         busy = true
         let renderer = stage.renderer, s: Float = 2, size = Tiles.size
         queue.async {
             let done = jobs.compactMap { job in
-                renderer.portrait(job.clip, at: job.u, coat: job.coat, width: Int(size.width) * Int(s), height: Int(size.height) * Int(s), scale: 21.5 * s, origin: Vec2(Float(size.width) * 0.5, 97) * s, disc: ease(job.glow), still: job.still).map { (job.id, $0) }
+                renderer.portrait(job.clip, at: job.u, pet: job.pet, width: Int(size.width) * Int(s), height: Int(size.height) * Int(s), scale: 21.5 * s, origin: Vec2(Float(size.width) * 0.5, 97) * s, disc: ease(job.glow), still: job.still).map { (job.id, $0) }
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
@@ -204,11 +207,11 @@ private struct HomeView: View {
         return preferences.dot == .always ? "The red dot is your pointer. The cat chases it." : "Your pointer is a cat now"
     }
 
-    private func title(_ tile: Tiles.Tile) -> String { tile.id == "Coat" ? (preferences.coat == .black ? "Orange cat" : "Black cat") : tile.id }
+    private func title(_ tile: Tiles.Tile) -> String { tile.id == "Character" ? Tiles.next(after: preferences.pet).name : tile.id }
 
     private func perform(_ tile: Tiles.Tile) {
         switch tile.id {
-        case "Coat": preferences.coat = preferences.coat == .black ? .orange : .black
+        case "Character": preferences.pet = Tiles.next(after: preferences.pet)
         case "Drag yarn": preferences.yarn = true
         case "Move", "Left click": break  // the click itself already did it
         default: stage.perform(tile.clip)
