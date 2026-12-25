@@ -1,0 +1,50 @@
+import AppKit
+import CatKit
+
+// Developer tool. Draws the cat offline, without opening a window.
+//   catshot sheet out.png --items walk:0.25:135:black,sit:0:135:orange --cell 400 --ppu 100 --columns 4
+//   catshot icon Pouncer.iconset      every size of the app icon, for iconutil
+//   catshot film frames               the frames of the README animation
+//   catshot bench
+let args = Array(CommandLine.arguments.dropFirst())
+func option(_ name: String, _ fallback: String) -> String {
+    guard let i = args.firstIndex(of: "--" + name), i + 1 < args.count else { return fallback }
+    return args[i + 1]
+}
+
+/// Lets shader edits be tried without rebuilding: reads the text between the raw string quotes of a Swift file.
+var body: String?
+let file = option("shader", "")
+if !file.isEmpty {
+    let text = try String(contentsOfFile: file, encoding: .utf8)
+    body = String(text[text.range(of: "#\"\"\"")!.upperBound..<text.range(of: "\"\"\"#", options: .backwards)!.lowerBound])
+}
+let renderer = try CatRenderer(shader: body)
+
+switch args.first {
+case "bench":
+    for clip in [Clip.idle, .sit, .run, .sleep] {
+        for coat in Coat.allCases {
+            let f = CatFrame(pose: clip.pose(at: 0.3), coat: coat)
+            print(clip.title, coat, String(format: "%.3f ms on a Retina screen", renderer.benchmark(f, size: 300, scale: 81) * 1000))
+        }
+    }
+case "sheet":
+    let cell = Int(option("cell", "400"))!, ppu = Float(option("ppu", "100"))!, columns = Int(option("columns", "4"))!, ground = Float(option("ground", "0.75"))!
+    let items = option("items", "idle:0:135:black").split(separator: ",").map { $0.split(separator: ":").map(String.init) }
+    let rows = (items.count + columns - 1) / columns, w = cell * columns, h = cell * rows
+    let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    c.setFillColor(option("bg", "light") == "dark" ? CGColor(srgbRed: 0.12, green: 0.12, blue: 0.14, alpha: 1) : CGColor(srgbRed: 0.918, green: 0.918, blue: 0.918, alpha: 1))
+    c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+    for (i, item) in items.enumerated() {
+        let clip = Clip(rawValue: item[0])!, u = Float(item[1])!
+        let image = renderer.portrait(clip, at: u, heading: Float(item[2])!, coat: item.count > 3 ? Coat(rawValue: item[3])! : .black, width: cell, height: cell, scale: ppu,
+                                      origin: Vec2(Float(cell) * Float(option("x", "0.5"))!, Float(cell) * ground), effects: option("effects", "on") == "on")!
+        c.draw(image, in: CGRect(x: (i % columns) * cell, y: h - (i / columns + 1) * cell, width: cell, height: cell))
+    }
+    try save(c.makeImage(), to: URL(fileURLWithPath: args[1]))
+case "icon" where args.count > 1: try Icon.write(renderer, to: URL(fileURLWithPath: args[1]))
+case "film" where args.count > 1: try Film.shoot(renderer, to: URL(fileURLWithPath: args[1]))
+default:
+    print("usage: catshot sheet <out.png> [options] | icon <folder> | film <folder> | bench")
+}
