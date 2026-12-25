@@ -58,7 +58,7 @@ scripts/test.sh
 
 ## How it works
 
-The creator of the original [wrote](https://x.com/bitan_builds/status/2136065279038029899) that their cat is a rigged 3D figure rendered to a sprite sheet. Pouncer keeps the rig but skips the sprite sheet: it draws the 3D cat live on the GPU, up to 120 times per second. The cat can therefore face any direction and blend from any pose into any other.
+In the replies to the post, the creator describes the original as a simple 3D cat with bones that are moved by code and rendered to a sprite sheet. Pouncer uses the same idea without the sprite sheet: it draws its own 3D cat live on the GPU, up to 120 times per second. The cat can therefore face any direction and blend from any pose into any other.
 
 - **`Sources/CatKit`** is the cat, without any windows. `Rig` and `Pose` describe the skeleton, `Clip` holds the 16 animations, and `Cat` decides what to do next. `Shader` draws the cat as one smooth shape made of blended spheres and capsules. `Voice` computes the meow and the purr.
 - **`Sources/Pouncer`** is the Mac app. A transparent window that ignores clicks covers each display, and the cat moves inside it. `SystemPointer` hides the real pointer through a window server setting that Apple doesn't document. If a future macOS drops that setting, the normal pointer will stay visible next to the cat.
