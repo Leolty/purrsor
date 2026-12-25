@@ -43,7 +43,7 @@ func rotation(yaw: Float, pitch: Float, roll: Float) -> simd_float3x3 {
 }
 
 /// A spring that is exact for critical damping and sub-stepped otherwise, so it is stable at any frame rate.
-public struct Spring {
+public struct Spring: Equatable {
     public var x: Float
     public var v: Float
 

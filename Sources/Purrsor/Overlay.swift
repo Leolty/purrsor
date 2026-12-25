@@ -14,11 +14,12 @@ import QuartzCore
         /// Points per cat unit now, and the largest it can get at the chosen size.
         var scale: CGFloat, largest: CGFloat
         var effect: (clip: Clip, progress: Float, opacity: Float)?
-        var pointer: CGPoint
-        /// How visible the red dot is, and its size, where 1 is normal.
-        var dot: Float, dotSize: CGFloat
-        var glyph: SystemPointer.Glyph?
+        /// How visible the cat is.
         var opacity: Float
+        var pointer: CGPoint
+        var laser: Laser, laserSize: CGFloat, laserOpacity: Float
+        /// The shape that takes the place of the red dot, if there is one.
+        var picture: SystemPointer.Picture?
     }
 
     let display: CGDirectDisplayID
@@ -26,10 +27,10 @@ import QuartzCore
     private let pixels: CGFloat
     private let renderer: CatRenderer
     private let panel: NSPanel
-    private let root = CALayer(), cat = CALayer(), effects = CALayer(), dot = CALayer(), glyph = CALayer()
+    private let root = CALayer(), cat = CALayer(), effects = CALayer(), laser = CALayer(), picture = CALayer()
     private var catPages: Pages?, effectPages: [Clip: Pages] = [:]
     private var drawnEffect: (clip: Clip, time: CFTimeInterval)?
-    private var largest: CGFloat = 0, drawnDot: CGFloat = 0
+    private var largest: CGFloat = 0, drawnLaser: (look: Laser, size: CGFloat)?
 
     init(screen: NSScreen, display: CGDirectDisplayID, renderer: CatRenderer) {
         self.display = display
@@ -56,13 +57,12 @@ import QuartzCore
         view.wantsLayer = true
         panel.contentView = view
 
-        for layer in [cat, effects, dot, glyph] {
+        for layer in [cat, effects, laser, picture] {
             layer.contentsScale = pixels
             layer.anchorPoint = .zero
             layer.isHidden = true
             root.addSublayer(layer)
         }
-        root.opacity = 0
         panel.setFrame(screen.frame, display: false)
     }
 
@@ -74,8 +74,6 @@ import QuartzCore
 
     /// Call inside a transaction with actions disabled.
     func show(_ scene: Scene) {
-        root.opacity = scene.opacity
-        guard scene.opacity > 0.004 else { return }
         if scene.largest != largest { resize(scene.largest) }
         let g = CGPoint(x: scene.ground.x - bounds.minX, y: scene.ground.y - bounds.minY)
         let p = CGPoint(x: scene.pointer.x - bounds.minX, y: scene.pointer.y - bounds.minY)
@@ -83,32 +81,36 @@ import QuartzCore
         drawCat(scene, at: g)
         drawEffects(scene, at: g)
 
-        dot.isHidden = scene.dot < 0.01 || scene.glyph != nil
-        if !dot.isHidden {
-            if dot.contents == nil || drawnDot != scene.dotSize { drawDot(scene.dotSize) }
-            dot.opacity = scene.dot
-            // Its middle is where a click lands. Whole pixels keep it sharp.
-            let half = dot.bounds.width / 2
-            place(dot, at: CGPoint(x: ((p.x - half) * pixels).rounded() / pixels, y: ((p.y - half) * pixels).rounded() / pixels))
+        // The middle of the mark is where a click lands. Whole pixels keep it sharp.
+        func point(_ layer: CALayer, _ hotSpot: CGPoint) {
+            place(layer, at: CGPoint(x: ((p.x - hotSpot.x) * pixels).rounded() / pixels, y: ((p.y - hotSpot.y) * pixels).rounded() / pixels))
         }
-        glyph.isHidden = scene.glyph == nil
-        if let shape = scene.glyph {
-            glyph.contents = shape.image
-            glyph.bounds.size = shape.size
-            place(glyph, at: CGPoint(x: ((p.x - shape.hotSpot.x) * pixels).rounded() / pixels, y: ((p.y - shape.hotSpot.y) * pixels).rounded() / pixels))
+        laser.isHidden = scene.laserOpacity < 0.01
+        if !laser.isHidden {
+            if drawnLaser?.look != scene.laser || drawnLaser?.size != scene.laserSize { drawLaser(scene.laser, scene.laserSize) }
+            laser.opacity = scene.laserOpacity
+            point(laser, CGPoint(x: laser.bounds.width / 2, y: laser.bounds.height / 2))
+        }
+        let shown = scene.laser[.picture] * scene.laserOpacity
+        picture.isHidden = scene.picture == nil || shown < 0.01
+        if let shape = scene.picture, !picture.isHidden {
+            picture.contents = shape.image
+            picture.opacity = shown
+            picture.bounds.size = CGSize(width: shape.size.width * scene.laserSize, height: shape.size.height * scene.laserSize)
+            point(picture, CGPoint(x: shape.hotSpot.x * scene.laserSize, y: shape.hotSpot.y * scene.laserSize))
         }
     }
 
-    /// The dot always looks the same, so it is drawn only once for every size.
-    private func drawDot(_ size: CGFloat) {
-        drawnDot = size
+    /// The mark is drawn anew only while it changes its shape.
+    private func drawLaser(_ look: Laser, _ size: CGFloat) {
+        drawnLaser = (look, size)
         let side = 2 * Int((Laser.reach * size * pixels).rounded(.up))
         guard let c = CGContext.canvas(width: side, height: side) else { return }
         c.translateBy(x: CGFloat(side / 2), y: CGFloat(side / 2))
         c.scaleBy(x: size * pixels, y: size * pixels)
-        Laser.draw(in: c)
-        dot.contents = c.makeImage()
-        dot.bounds.size = CGSize(width: CGFloat(side) / pixels, height: CGFloat(side) / pixels)
+        look.draw(in: c)
+        laser.contents = c.makeImage()
+        laser.bounds.size = CGSize(width: CGFloat(side) / pixels, height: CGFloat(side) / pixels)
     }
 
     private func resize(_ scale: CGFloat) {
@@ -131,8 +133,9 @@ import QuartzCore
     }
 
     private func drawCat(_ scene: Scene, at g: CGPoint) {
-        cat.isHidden = !isOnScreen(CatFrame.box, scene.scale, at: g)
+        cat.isHidden = scene.opacity < 0.01 || !isOnScreen(CatFrame.box, scene.scale, at: g)
         guard !cat.isHidden, let pages = catPages else { return }
+        cat.opacity = scene.opacity
         let origin = settle(cat, box: CatFrame.box, at: g), s = scene.scale * pixels
         // Only the part of the layer that the cat needs at its current size has to be worked out.
         let whole = CGRect(x: 0, y: 0, width: pages.width, height: pages.height)
@@ -142,12 +145,12 @@ import QuartzCore
     }
 
     private func drawEffects(_ scene: Scene, at g: CGPoint) {
-        guard let e = scene.effect, e.opacity > 0.01, Effects.visible(in: e.clip, at: e.progress), isOnScreen(Effects.bounds(of: e.clip), scene.scale, at: g) else {
+        guard let e = scene.effect, e.opacity * scene.opacity > 0.01, Effects.visible(in: e.clip, at: e.progress), isOnScreen(Effects.bounds(of: e.clip), scene.scale, at: g) else {
             if !effects.isHidden { effects.isHidden = true; effects.contents = nil; drawnEffect = nil }
             return
         }
         let box = Effects.bounds(of: e.clip), size = CGSize(width: (box.width * largest).rounded(.up) + 2, height: (box.height * largest).rounded(.up) + 2)
-        effects.opacity = e.opacity
+        effects.opacity = e.opacity * scene.opacity
         effects.isHidden = false
         effects.bounds.size = size
         let origin = settle(effects, box: box, at: g), s = scene.scale, now = CACurrentMediaTime()

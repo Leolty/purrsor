@@ -178,16 +178,18 @@ private struct HomeView: View {
             }
             .padding(.top, 10)
 
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 pill("Red dot", isOn: preferences.dot == .always) { preferences.dot = preferences.dot == .always ? .automatic : .always }
                     .help("Marks where you point all the time, not only when the cat is away")
                 pill("Sounds", isOn: preferences.sounds) { preferences.sounds.toggle() }
                 pill("Naps", isOn: preferences.naps) { preferences.naps.toggle() }
+                pill("Hide while typing", isOn: preferences.hidesWhileTyping) { preferences.hidesWhileTyping.toggle() }
+                    .help("Pointer and cat make room while you type, and come back when you move the mouse")
                 pill("Ball of yarn", isOn: preferences.yarn) { preferences.yarn.toggle() }
                 pill("Open at login", isOn: tiles.opensAtLogin) { LoginItem.isOn.toggle(); tiles.checkLoginItem() }
-                Spacer(minLength: 16)
+                Spacer(minLength: 12)
                 Text("Size").font(.system(size: 13, weight: .medium))
-                Slider(value: $preferences.size, in: Preferences.sizes) { Text("Size") }.labelsHidden().tint(Self.amber).frame(width: 170)
+                Slider(value: $preferences.size, in: Preferences.sizes) { Text("Size") }.labelsHidden().tint(Self.amber).frame(width: 130)
             }
             .padding(.horizontal, 32).padding(.top, 24)
             Spacer(minLength: 0)

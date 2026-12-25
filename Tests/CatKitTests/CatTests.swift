@@ -22,6 +22,17 @@ struct Walkthrough {
     mutating func wait(_ seconds: Float, at p: Vec2 = Vec2(500, 500), every: ((Cat) -> Void)? = nil) { run(seconds, every: every) { _ in p } }
 }
 
+extension Cat {
+    /// Points between the edge of the red dot and the cat's outline. Negative when they touch.
+    func gap(to p: Vec2) -> Float { frame.silhouette.distance(to: (p - position) / scale) * scale - Float(Laser.radius) }
+    func covers(_ p: Vec2) -> Bool { frame.silhouette.distance(to: (p - position) / scale) < 0 }
+    /// How far the picture sticks out of the screen, in points.
+    func sticksOut(of yard: (min: Vec2, max: Vec2)) -> Float {
+        let outline = frame.silhouette, lo = position - Vec2(outline.reach(Vec2(-1, 0)), outline.reach(Vec2(0, -1))) * scale, hi = position + Vec2(outline.reach(Vec2(1, 0)), outline.reach(Vec2(0, 1))) * scale
+        return max(yard.min.x - lo.x, yard.min.y - lo.y, hi.x - yard.max.x, hi.y - yard.max.y)
+    }
+}
+
 @Suite struct Following {
     @Test func runsCloseBehindAFastPointer() {
         var w = Walkthrough()
@@ -42,14 +53,13 @@ struct Walkthrough {
                 w.wait(1)
                 let a = Float(k) * .pi / 8, dir = Vec2(cos(a), sin(a))
                 w.run(1.2) { Vec2(500, 500) + dir * speed * $0 }
-                let gap = Vec2(500, 500) + dir * speed * 1.2 - w.cat.position
-                if simd_length(gap) / w.cat.scale < Cat.clearance(gap, running: w.cat.clip == .run ? 1 : 0) * 0.9 { covered.append("\(speed) points/s toward \(Float(k) * 22.5) degrees") }
+                if w.cat.covers(Vec2(500, 500) + dir * speed * 1.2) { covered.append("\(speed) points/s toward \(Float(k) * 22.5) degrees") }
             }
         }
-        #expect(covered.count <= 2, "of 96: \(covered)")
+        #expect(covered.count <= 1, "of 96: \(covered)")
     }
 
-    @Test(arguments: [Float(1), 2]) func leavesThePointerInViewWhenItStops(size: Float) {
+    @Test(arguments: [Float(0.5), 1, 2]) func leavesThePointerInViewWhenItStops(size: Float) {
         var covered = 0, all = 0
         for distance in [30, 60, 90, 150, 300, 600] as [Float] {
             for k in 0..<24 {
@@ -61,12 +71,58 @@ struct Walkthrough {
                 w.run(time) { let u = min(1, $0 / time); return lerp(Vec2(500, 500), end, u * u * u * (10 + u * (6 * u - 15))) }
                 w.wait(0.15, at: end)
                 all += 1
-                if simd_distance(end, w.cat.position) / w.cat.scale < Cat.clearance(end - w.cat.position) * 0.9 { covered += 1 }
+                if w.cat.covers(end) { covered += 1 }
                 w.wait(0.6, at: end)
-                #expect(simd_distance(w.cat.position, end + Cat.restOffset * w.cat.scale) < 1.5, "in its usual place soon after")
+                #expect(abs(w.cat.gap(to: end) - Cat.gap * size.squareRoot()) < 1.5, "beside it soon after, but \(w.cat.gap(to: end)) points away")
             }
         }
-        #expect(covered * 50 <= all, "\(covered) of \(all)")
+        #expect(covered * 30 <= all, "\(covered) of \(all)")
+    }
+
+    @Test(arguments: [Float(0.5), 1, 2], [false, true]) func theGapIsTheSameInEveryPose(size: Float, onTheLeft: Bool) {
+        // What people see is the space between the dot and the cat's outline, not where its feet are.
+        var w = Walkthrough(), gaps: [Clip: Float] = [:]
+        w.cat.size = size
+        if onTheLeft { w.cat.yard = (Vec2(0, 0), Vec2(510, 900)) }
+        for (seconds, clip) in [(Float(2.5), Clip.idle), (2.2, .sit), (6, .sleep)] {
+            w.wait(seconds)
+            #expect(w.cat.clip == clip)
+            gaps[clip] = w.cat.gap(to: Vec2(500, 500))
+        }
+        #expect((w.cat.position.x < 500) == onTheLeft)
+        for (clip, gap) in gaps { #expect(abs(gap - Cat.gap * size.squareRoot()) < 0.9, "\(clip): \(gap) points") }
+    }
+
+    @Test(arguments: [Float(0.5), 1, 2]) func theWholeCatStaysOnTheScreen(size: Float) {
+        let yard = (min: Vec2(0, 0), max: Vec2(1440, 900))
+        for place in [Vec2(700, 8), Vec2(700, 60), Vec2(1439, 450), Vec2(1400, 450), Vec2(1, 450), Vec2(700, 899), Vec2(1439, 1), Vec2(1, 1), Vec2(1439, 899), Vec2(1, 899)] {
+            var w = Walkthrough(at: Vec2(700, 450)), out: Float = 0
+            w.cat.size = size
+            w.cat.yard = yard
+            w.wait(0.5, at: Vec2(700, 450))
+            w.run(0.6, every: { out = max(out, $0.position.y - yard.max.y, yard.min.y - $0.position.y, $0.position.x - yard.max.x, yard.min.x - $0.position.x) }) { lerp(Vec2(700, 450), place, ease($0 / 0.6)) }
+            w.wait(1.2, at: place)
+            #expect(out < 1, "runs off the screen on its way to \(place)")
+            #expect(w.cat.sticksOut(of: yard) < 0.2 * w.cat.scale, "\(w.cat.sticksOut(of: yard) / w.cat.scale) units at \(place)")
+            #expect(w.cat.gap(to: place) > Cat.gap * size.squareRoot() - 2, "\(w.cat.gap(to: place)) points at \(place)")
+            #expect([45, 135].contains { abs(wrapDegrees(w.cat.heading - $0)) < 2 }, "and it shows its face")
+        }
+    }
+
+    @Test func doesNotPaceBackAndForthNearTheEdge() {
+        // Somewhere there is a point from which it changes sides. A hand that trembles there must not make it walk.
+        var w = Walkthrough(at: Vec2(1200, 450)), changes = 0, isLeft = false
+        w.cat.yard = (Vec2(0, 0), Vec2(1440, 900))
+        w.run(4) { t in Vec2(1300 + 25 * t + 4 * wave(t * 3), 450) }
+        for x in stride(from: Float(1330), to: 1439, by: 3) {
+            for k in 0..<30 {
+                w.wait(1 / 120, at: Vec2(x + (k % 2 == 0 ? 2 : -2), 450))
+                let left = w.cat.position.x < x
+                if left != isLeft { changes += 1; isLeft = left }
+            }
+        }
+        #expect(changes <= 1, "\(changes) times")
+        #expect(isLeft)
     }
 
     @Test func startsAndStopsWithoutAJerk() {
@@ -84,11 +140,11 @@ struct Walkthrough {
 
     @Test func survivesAPointerOnItsFeet() {
         // Straight through the middle of the cat, in steps that hit its feet exactly.
-        for step in [Cat.restOffset * Cat.standardScale, Cat.restOffset * Cat.standardScale - Vec2(0.02, 0) * Cat.standardScale, Vec2(0.01, 0), .zero] {
+        let feet = Cat(at: .zero).position
+        for step in [feet, feet - Vec2(0.8, 0), Vec2(0.01, 0), .zero] {
             var cat = Cat(at: .zero)
             for i in 1...240 { cat.step(1 / 120, pointer: step * Float(min(i, 2))) }
             #expect(cat.position.x.isFinite && cat.position.y.isFinite && cat.heading.isFinite)
-            #expect(Cat.clearance(.zero).isFinite)
         }
     }
 
@@ -97,7 +153,8 @@ struct Walkthrough {
             var w = Walkthrough(at: start)
             w.run(0.4) { lerp(start, Vec2(500, 500), $0 / 0.4) }
             w.wait(1.2)
-            #expect(simd_distance(w.cat.position, Vec2(500, 500) + Cat.restOffset * w.cat.scale) < 0.5)
+            #expect(abs(w.cat.gap(to: Vec2(500, 500)) - Cat.gap) < 0.5)
+            #expect(w.cat.position.x > 500 && abs(w.cat.position.y - 500) < 5, "to the right, as in the original")
             #expect(abs(wrapDegrees(w.cat.heading - Cat.restHeading)) < 1)
             #expect(w.cat.dot < 0.02)
         }
@@ -277,11 +334,16 @@ struct Walkthrough {
     }
 
     @Test func followsAtOnceWhenWoken() {
-        var w = Walkthrough()
-        w.wait(8)
-        w.run(0.25) { Vec2(500 + 900 * $0, 500) }
+        func behind(after nap: Float) -> (Walkthrough, Float) {
+            var w = Walkthrough()
+            w.wait(nap)
+            w.run(0.25) { Vec2(500 + 900 * $0, 500) }
+            return (w, simd_distance(w.cat.position, Vec2(725, 500)))
+        }
+        var (w, late) = behind(after: 8)
+        let (_, usual) = behind(after: 1)
         #expect(!w.cat.isAsleep)
-        #expect(simd_distance(w.cat.position, Vec2(725, 500)) < 70)
+        #expect(usual < 85 && late < usual + 12, "\(late) points behind, and \(usual) if it was awake")
         w.wait(0.7, at: Vec2(725, 500))
         #expect(w.cat.clip == .wake, "then it stretches")
         w.wait(2.5, at: Vec2(725, 500))

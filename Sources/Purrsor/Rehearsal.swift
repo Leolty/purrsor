@@ -52,8 +52,13 @@ import CatKit
             case "load": stage.rehearse(.loading(true))
             case "loaded": stage.rehearse(.loading(false))
             case "text": stage.rehearse(over: .iBeam)
+            case "link": stage.rehearse(over: .pointingHand)
             case "edge": stage.rehearse(over: .resizeLeftRight)
-            case "plain": stage.rehearse(over: nil)
+            case "plain": stage.rehearse(over: .arrow)
+            case "blank": stage.rehearse(blank: true)
+            case "menu opens": stage.rehearse(menu: true)
+            case "menu closes": stage.rehearse(menu: false)
+            case "key": stage.rehearseKey()
             default: Rehearsal.extras[e.name]?()
             }
         }

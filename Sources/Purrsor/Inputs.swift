@@ -9,6 +9,8 @@ import IOKit.pwr_mgt
     var onEvent: (Cat.Event) -> Void = { _ in }
     /// A menu opened or closed in any app.
     var onMenu: (Bool) -> Void = { _ in }
+    /// Keys were pressed. Which ones is none of this app's business, only whether Command or Control was held.
+    var onKey: (_ isShortcut: Bool) -> Void = { _ in }
 
     // MARK: Buttons, wheel and keys
 
@@ -20,18 +22,16 @@ import IOKit.pwr_mgt
     }
     private var totals = Totals()
     private var isDown = false
-    /// When a key was last pressed.
-    private(set) var lastKey: CFTimeInterval = -.infinity
 
     /// Call once per frame.
-    func poll(now: CFTimeInterval) {
+    func poll() {
         let t = Totals()
         if t != totals {
             if t.left != totals.left { onEvent(.press(.left)) }
             if t.right != totals.right { onEvent(.press(.right)) }
             if t.other != totals.other { onEvent(.press(.both)) }
             if t.scroll != totals.scroll { onEvent(.scroll) }
-            if t.key != totals.key { lastKey = now }
+            if t.key != totals.key { onKey(!CGEventSource.flagsState(.combinedSessionState).isDisjoint(with: [.maskCommand, .maskControl])) }
             totals = t
         }
         let down = [CGMouseButton.left, .right, .center].contains { CGEventSource.buttonState(.combinedSessionState, button: $0) }
@@ -75,6 +75,12 @@ import IOKit.pwr_mgt
             launchTimer = Timer.scheduledTimer(withTimeInterval: 12, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.launching = [:]; self?.onEvent(.loading(false)) } }
         }
         if before != launching.isEmpty { onEvent(.loading(!launching.isEmpty)) }
+    }
+
+    /// Whether a menu is really on the screen. macOS announces when one closes, but an app that crashes meanwhile says nothing.
+    static func isMenuOnScreen() -> Bool {
+        let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+        return windows.contains { $0[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.popUpMenuWindow)) }
     }
 
     // MARK: Volume
@@ -123,13 +129,26 @@ import IOKit.pwr_mgt
 
     // MARK: Watching a film
 
-    /// True while the front window fills the screen and something keeps the display awake: a film, a call or a presentation. A pointer should not sit on top of that.
-    static func isPlayingFullScreen(on display: CGRect) -> Bool {
-        var status: Unmanaged<CFDictionary>?
-        guard IOPMCopyAssertionsStatus(&status) == kIOReturnSuccess, let levels = status?.takeRetainedValue() as? [String: Int] else { return false }
-        guard (levels[kIOPMAssertionTypePreventUserIdleDisplaySleep as String] ?? 0) > 0 || (levels[kIOPMAssertionTypeNoDisplaySleep as String] ?? 0) > 0 else { return false }
-        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        guard let front = windows.first(where: { $0[kCGWindowLayer as String] as? Int == 0 }), let bounds = front[kCGWindowBounds as String] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: bounds) else { return false }
-        return frame.width >= display.width && frame.height >= display.height
+    /// True while the app in front fills the screen and keeps the display awake: a film, a call or a presentation. A pointer should not sit on top of that.
+    ///
+    /// Tools whose only job is to keep a Mac awake do not count, and neither does a full-screen window that is just large.
+    static func isWatching(on display: CGRect) -> Bool {
+        let windows = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []).filter { $0[kCGWindowLayer as String] as? Int == 0 }
+        guard let front = windows.first?[kCGWindowOwnerPID as String] as? pid_t else { return false }
+        // In full screen the frontmost window can be a thin toolbar, so look at all of the app's windows.
+        let fills = windows.contains { w in
+            guard w[kCGWindowOwnerPID as String] as? pid_t == front, let bounds = w[kCGWindowBounds as String] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: bounds) else { return false }
+            return frame.width >= display.width && frame.height >= display.height && frame.intersects(display)
+        }
+        guard fills else { return false }
+        var all: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsByProcess(&all) == kIOReturnSuccess, let processes = all?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return false }
+        return processes.contains { process, assertions in
+            assertions.contains { a in
+                guard [kIOPMAssertPreventUserIdleDisplaySleep as String, kIOPMAssertionTypeNoDisplaySleep as String].contains(a[kIOPMAssertionTypeKey as String] as? String ?? "") else { return false }
+                // Safari's films are played by a helper.
+                return process.int32Value == front || a["AssertionOnBehalfOfPID"] as? pid_t == front || (a["Process Name"] as? String ?? "").hasPrefix("com.apple.WebKit")
+            }
+        }
     }
 }

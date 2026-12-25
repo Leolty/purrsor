@@ -30,11 +30,13 @@ import QuartzCore
     private var pace = Pace.lively
     private var asleepSince: CFTimeInterval?
     private var wakeUp: Any?
-    private var lastTarget: CFTimeInterval = 0, lastMove: CFTimeInterval = 0, lastFilmCheck: CFTimeInterval = 0
+    private var lastTarget: CFTimeInterval = 0, lastCheck: CFTimeInterval = 0
     private var at = CGPoint.zero
     private var frames = 0
-    private var isMenuOpen = false, isFilmPlaying = false
-    private var opacity: Float = 0
+    private var isMenuOpen = false
+    private var presence: Presence
+    private var laser = Laser(), picture: SystemPointer.Picture?
+    private var catOpacity: Float = 0, laserOpacity: Float = 0
     private var effect: (clip: Clip, progress: Float, opacity: Float)?
     private var subscriptions: Set<AnyCancellable> = []
     private var tokens: [NSObjectProtocol] = []
@@ -44,13 +46,16 @@ import QuartzCore
         renderer = try CatRenderer()
         at = CGEvent(source: nil)?.location ?? .zero
         cat = Cat(at: Vec2(Float(at.x), Float(at.y)))
+        presence = Presence(at: Vec2(Float(at.x), Float(at.y)), time: CACurrentMediaTime())
         super.init()
         inputs.onEvent = { [weak self] event in
             #if DEBUG
             Rehearsal.note("\(event)")
             #endif
+            self?.presence.usedMouse(for: event, at: CACurrentMediaTime())
             self?.cat.handle(event)
         }
+        inputs.onKey = { [weak self] in self?.presence.pressedKey(at: CACurrentMediaTime(), isShortcut: $0) }
         inputs.onMenu = { [weak self] isOpen in
             #if DEBUG
             Rehearsal.note("menu open: \(isOpen)")
@@ -85,14 +90,15 @@ import QuartzCore
     private func resumeIfPossible() {
         guard pauses.isEmpty, link == nil else { return }
         at = CGEvent(source: nil)?.location ?? at
+        cat.yard = yard
         cat.jump(to: Vec2(Float(at.x), Float(at.y)))
         inputs.skip()
         shaking.reset()
-        opacity = 0
+        catOpacity = 0
+        laserOpacity = 0
         frames = 0
         isMenuOpen = false
-        isFilmPlaying = false
-        lastMove = CACurrentMediaTime()
+        presence = Presence(at: Vec2(Float(at.x), Float(at.y)), time: CACurrentMediaTime())
         overlays.forEach { $0.open() }
         yarn?.isShown = true
         startLink()
@@ -124,6 +130,7 @@ import QuartzCore
         cat.coat = preferences.coat
         cat.size = Float(preferences.size)
         cat.naps = preferences.naps
+        presence.hidesWhileTyping = preferences.hidesWhileTyping
         cat.calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         sounds.isOn = preferences.sounds
         if preferences.yarn, yarn == nil {
@@ -149,10 +156,17 @@ import QuartzCore
         if link != nil { startLink() }
     }
 
+    /// The display the pointer is on.
+    private var here: Overlay? { overlays.first { $0.bounds.contains(at) } }
+
+    private var yard: (min: Vec2, max: Vec2)? {
+        here.map { (Vec2(Float($0.bounds.minX), Float($0.bounds.minY)), Vec2(Float($0.bounds.maxX), Float($0.bounds.maxY))) }
+    }
+
     /// Follows the refresh rate of the display the pointer is on.
     private func startLink() {
         link?.invalidate()
-        let display = overlays.first { $0.bounds.contains(at) }?.display ?? CGMainDisplayID()
+        let display = here?.display ?? CGMainDisplayID()
         let screen = NSScreen.screens.first { $0.deviceDescription[.init("NSScreenNumber")] as? CGDirectDisplayID == display } ?? NSScreen.main
         linkedDisplay = display
         lastTarget = 0
@@ -192,7 +206,7 @@ import QuartzCore
         #endif
         if p != at {
             at = p
-            lastMove = now
+            presence.moved(to: Vec2(Float(p.x), Float(p.y)), at: now)
             if CGEventSource.buttonState(.combinedSessionState, button: .left) { shaking.reset() } else if let shake = shaking.moved(to: Vec2(Float(p.x), Float(p.y)), at: now) { cat.handle(.shake(hard: shake == .hard)) }
         }
         #if DEBUG
@@ -201,29 +215,26 @@ import QuartzCore
         let isReal = true
         #endif
         if isReal {
-            inputs.poll(now: now)
-            let isNew = pointer.updateGlyph(now: now)
+            inputs.poll()
+            let isNew = pointer.update(now: now)
             #if DEBUG
-            if isNew { Rehearsal.note("shape: \(pointer.glyph.map { "\($0.size), text: \($0.isText)" } ?? "plain")") }
+            if isNew { Rehearsal.note("pointer: \(pointer.look.name)") }
             #else
             _ = isNew
             #endif
         }
-        let isOverText = pointer.glyph?.isText == true
-        cat.shrink = isMenuOpen || isOverText ? 0.52 : 1  // the original's cat is this much smaller over menus
+        let laserChanges = laser.step(dt, towards: shape)
+        checkNowAndThen(now)
+        cat.shrink = isMenuOpen ? 0.52 : 1  // the original's cat is this much smaller next to a menu
+        cat.yard = yard
         cat.step(dt, pointer: Vec2(Float(p.x), Float(p.y)))
         for cue in cat.takeCues() { sounds.play(cue) }
         updateEffect(dt)
 
-        // Out of the way while someone types where the pointer is, or watches a film: macOS hides its own pointer then, too.
-        if now - lastFilmCheck > 2, now - lastMove > 3 {
-            lastFilmCheck = now
-            isFilmPlaying = overlays.first { $0.bounds.contains(p) }.map { Inputs.isPlayingFullScreen(on: $0.bounds) } ?? false
-        } else if now - lastMove < 0.1 {
-            isFilmPlaying = false
-        }
-        let isTyping = isOverText && inputs.lastKey > lastMove
-        opacity += ((isTyping || isFilmPlaying ? 0 : 1) - opacity) * (1 - exp(-dt * 12))
+        // Both go together. When the mouse moves again the mark is back at once, so that it is clear where it is, and the cat follows.
+        let isHidden = presence.isHidden(at: now)
+        catOpacity += ((isHidden ? 0 : 1) - catOpacity) * (1 - exp(-dt * 18))
+        laserOpacity += ((isHidden ? 0 : 1) - laserOpacity) * (1 - exp(-dt * (isHidden ? 18 : 70)))
 
         // Everything that moves in this frame reaches the screen together.
         CATransaction.begin()
@@ -242,11 +253,32 @@ import QuartzCore
         #endif
 
         publishActivity()
-        let isResting = cat.isResting && !(yarn?.isMoving ?? false) && effectIsCalm && (opacity > 0.99 || opacity < 0.01)
+        let isResting = cat.isResting && !(yarn?.isMoving ?? false) && effectIsCalm && !laserChanges && (catOpacity > 0.99 || catOpacity < 0.01)
         asleepSince = cat.isAsleep && isResting ? asleepSince ?? now : nil
         let wanted: Pace = !isResting ? .lively : now - (asleepSince ?? now) > 15 ? .deepAsleep : .resting
         if wanted != pace { set(wanted) }
-        if !overlays.isEmpty, let here = overlays.first(where: { $0.bounds.contains(p) }), here.display != linkedDisplay { startLink() }
+        if let here, here.display != linkedDisplay { startLink() }
+    }
+
+    /// What the mark should look like, going by the Mac's own pointer.
+    private var shape: Laser.Shape {
+        switch pointer.look {
+        case .arrow, .nothing: return .dot
+        case .hand: return .target
+        case .beam: return .beam
+        case .picture(let p):
+            picture = p  // kept until it has faded away
+            return .picture
+        }
+    }
+
+    /// Things that take a little longer to find out and need not be known at once.
+    private func checkNowAndThen(_ now: CFTimeInterval) {
+        presence.isBlank = if case .nothing = pointer.look { true } else { false }
+        guard now - lastCheck > 1 else { return }
+        lastCheck = now
+        if presence.rest(at: now) < 2 { presence.isWatching = false } else if let here { presence.isWatching = Inputs.isWatching(on: here.bounds) }
+        if isMenuOpen, !Inputs.isMenuOnScreen() { isMenuOpen = false }
     }
 
     private var effectIsCalm: Bool { effect == nil || effect?.clip == .sleep }
@@ -264,8 +296,11 @@ import QuartzCore
 
     private func draw(at p: CGPoint) {
         let dot: Float = switch preferences.dot { case .automatic: cat.dot; case .always: 1; case .never: 0 }
-        let scene = Overlay.Scene(cat: cat.frame, ground: CGPoint(x: CGFloat(cat.position.x), y: CGFloat(cat.position.y)), scale: CGFloat(cat.scale), largest: max(CGFloat(cat.scale), CGFloat(Cat.standardScale) * preferences.size) * 1.02,
-                                  effect: effect, pointer: p, dot: dot, dotSize: Laser.scale(for: preferences.size), glyph: pointer.glyph, opacity: opacity < 0.01 ? 0 : opacity)
+        // Whoever has turned the dot off still has to see what it turns into over text or at the edge of a window.
+        let seen = max(dot, laser[.beam], laser[.picture], preferences.dot == .never ? 0 : laser[.target])
+        let largest = max(CGFloat(cat.scale), CGFloat(Cat.standardScale) * preferences.size) * 1.02
+        let scene = Overlay.Scene(cat: cat.frame, ground: CGPoint(x: CGFloat(cat.position.x), y: CGFloat(cat.position.y)), scale: CGFloat(cat.scale), largest: largest,
+                                  effect: effect, opacity: catOpacity, pointer: p, laser: laser, laserSize: pointer.size, laserOpacity: laserOpacity * seen, picture: picture)
         overlays.forEach { $0.show(scene) }
     }
 
@@ -283,7 +318,10 @@ import QuartzCore
 
     #if DEBUG
     func rehearse(_ event: Cat.Event) { cat.handle(event) }
-    func rehearse(over cursor: NSCursor?) { pointer.rehearse(cursor) }
+    func rehearse(over cursor: NSCursor) { pointer.rehearse(cursor) }
+    func rehearse(blank: Bool) { pointer.rehearse(blank ? .nothing : .arrow) }
+    func rehearse(menu isOpen: Bool) { isMenuOpen = isOpen; lastCheck = CACurrentMediaTime() + 5 }
+    func rehearseKey() { presence.pressedKey(at: CACurrentMediaTime(), isShortcut: false) }
     func rehearse(holding on: Bool) {
         Rehearsal.holdsButton = on
         if on { yarn?.rehearsePress() }

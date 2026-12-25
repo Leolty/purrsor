@@ -154,39 +154,64 @@ import Testing
         #expect(count(image) { r, g, b, a in a == 255 && r > 215 && g > 120 && g < 160 && b < 70 } > 4_000)
     }
 
-    @Test func theClearanceMatchesThePicture() throws {
-        // `Cat.clearance` keeps the cat off the pointer without looking at pictures, so it has to agree with what the cat really looks like.
+    @Test(arguments: [Clip.idle, .walk, .run, .sit, .sleep]) func theOutlineMatchesThePicture(clip: Clip) throws {
+        // The cat keeps its distance without looking at pictures, so the outline it goes by has to agree with what is really drawn.
         let renderer = try CatRenderer(), scale: Float = 40, side = 220, origin = Vec2(110, 130)
-        for (clip, running) in [(Clip.run, Float(1)), (.walk, 0), (.idle, 0)] {
-            for k in 0..<16 {
-                let toward = Float(k) * 22.5, dir = Vec2(cos(radians(toward)), sin(radians(toward)))
-                // Standing, it turns its face to the viewer as far as it can.
-                let heading = running == 0 && toward <= 180 ? clamp(toward, 45, 135) : toward
-                var reach: Float = 0
-                for i in 0..<8 {
-                    let image = renderer.image(CatFrame(pose: clip.pose(at: Float(i) / 8), heading: heading), width: side, height: side, scale: scale, origin: origin)!, d = image.dataProvider!.data! as Data
-                    for r in 0..<100 {
-                        let p = origin + dir * Float(r), x = Int(p.x.rounded()), y = Int(p.y.rounded())
-                        if x >= 0, y >= 0, x < side, y < side, d[(y * side + x) * 4 + 3] > 150 { reach = max(reach, Float(r) / scale) }
-                    }
-                }
-                let room = Cat.clearance(dir, running: running)
-                #expect(room > reach - 0.05, "\(clip) toward \(toward): reaches \(reach), but leaves only \(room)")
-                #expect(room < reach + 0.5, "\(clip) toward \(toward): reaches \(reach), but keeps away \(room)")
+        for heading in stride(from: Float(0), to: 360, by: 45) {
+            let frame = CatFrame(pose: clip.pose(at: 0.3), heading: heading), outline = frame.silhouette
+            let d = renderer.image(frame, width: side, height: side, scale: scale, origin: origin)!.dataProvider!.data! as Data
+            let drawn = (0..<side * side).filter { d[$0 * 4 + 3] > 150 }.map { (Vec2(Float($0 % side) + 0.5, Float($0 / side) + 0.5) - origin) / scale }
+            for k in 0..<18 {
+                let n = Vec2(cos(radians(Float(k) * 20)), sin(radians(Float(k) * 20))), real = drawn.map { simd_dot($0, n) }.max()!
+                #expect(abs(outline.reach(n) - real) < 0.12, "\(clip) facing \(heading), toward \(k * 20): drawn up to \(real), expected \(outline.reach(n))")
             }
         }
     }
 
-    @Test func theDotIsCenteredAndVisibleOnAnyBackground() {
-        let c = CGContext.canvas(width: 80, height: 80)!
-        c.translateBy(x: 40, y: 40)
+    @Test(arguments: [Laser.Shape.dot, .target, .beam]) func theMarkIsCenteredAndVisibleOnAnyBackground(shape: Laser.Shape) {
+        var laser = Laser()
+        laser.jump(to: shape)
+        let c = CGContext.canvas(width: 96, height: 96)!
+        c.translateBy(x: 48, y: 48)
         c.scaleBy(x: 4, y: 4)
-        Laser.draw(in: c)
+        laser.draw(in: c)
         let d = c.makeImage()!.dataProvider!.data! as Data, row = c.bytesPerRow
         func at(_ x: Int, _ y: Int) -> (r: Int, g: Int, a: Int) { let i = y * row + x * 4; return (Int(d[i + 2]), Int(d[i + 1]), Int(d[i + 3])) }
-        #expect(at(40, 40).r > 240 && at(40, 40).g < 60 && at(40, 40).a == 255)
-        #expect(at(40 + 18, 40).g > 230 && at(40 - 19, 40).g > 230 && at(40, 40 + 18).g > 230 && at(40, 40 - 19).g > 230, "a pale outline all around")
-        #expect(at(0, 40).a == 0 && at(79, 40).a == 0 && at(40, 0).a == 0 && at(40, 79).a == 0, "nothing is cut off")
+        #expect(at(48, 48).r > 240 && at(48, 48).g < 60 && at(48, 48).a == 255, "red where a click lands")
+        for y in 0..<96 { for x in 0..<48 { #expect(abs(at(x, y).a - at(95 - x, y).a) < 12, "the same on both sides") } }
+        for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+            // On the way out from the middle, the last solid color is the pale outline.
+            let way = (0..<48).map { at(48 + dx * $0, 48 + dy * $0) }, last = way.last { $0.a > 250 }
+            #expect((last?.g ?? 0) > 200, "a pale outline towards \(dx), \(dy)")
+            #expect(way.last!.a == 0, "nothing is cut off")
+        }
+    }
+
+    @Test func theMarkChangesItsShapeQuicklyAndCalmly() {
+        var laser = Laser(), frames = 0, before: Float = 0
+        while laser.step(1 / 120, towards: .beam) {
+            frames += 1
+            #expect(laser[.beam] >= before && laser[.beam] - before < 0.2)
+            before = laser[.beam]
+        }
+        #expect(laser[.beam] == 1 && laser[.dot] == 0)
+        #expect(frames > 8 && frames < 40)
+        let stillChanging = laser.step(1 / 120, towards: .beam)
+        #expect(!stillChanging, "nothing to draw once it is done")
+    }
+
+    @Test func shapesOfTheMacTurnRed() {
+        // A black square with a white frame and a green badge.
+        let c = CGContext.canvas(width: 30, height: 30)!
+        for (gray, inset) in [(CGFloat(1), CGFloat(4)), (0, 8)] { c.setFillColor(CGColor(gray: gray, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 30, height: 30).insetBy(dx: inset, dy: inset)) }
+        c.setFillColor(CGColor(srgbRed: 0, green: 0.8, blue: 0.2, alpha: 1))
+        c.fill(CGRect(x: 20, y: 20, width: 5, height: 5))
+        let image = Laser.tinted(c.makeImage()!)!, d = image.dataProvider!.data! as Data, row = image.bytesPerRow
+        func at(_ x: Int, _ y: Int) -> [Int] { (0..<4).map { Int(d[y * row + x * 4 + $0]) } }  // blue, green, red, alpha
+        #expect(at(15, 15)[2] > 250 && at(15, 15)[1] < 50 && at(15, 15)[0] < 45, "black turns red")
+        #expect(at(5, 15).allSatisfy { $0 > 235 }, "white stays pale")
+        #expect(at(22, 22)[1] > 190 && at(22, 22)[2] < 40, "colors stay")
+        #expect(at(1, 1)[3] == 0)
     }
 
     @Test(arguments: Clip.allCases) func theCatFitsItsFrame(clip: Clip) throws {
@@ -204,5 +229,71 @@ import Testing
                 #expect(edge < 40, "\(clip) at \(u) facing \(heading) touches the edge")
             }
         }
+    }
+}
+
+@Suite struct Hiding {
+    @Test func makesRoomForTyping() {
+        var p = Presence(at: .zero, time: 0)
+        p.pressedKey(at: 10, isShortcut: false)
+        #expect(!p.isHidden(at: 10), "one key is not typing")
+        p.pressedKey(at: 10.2, isShortcut: false)
+        #expect(p.isHidden(at: 10.2))
+        #expect(p.isHidden(at: 500), "until the mouse moves")
+        p.moved(to: Vec2(2, 0), at: 501)
+        #expect(p.isHidden(at: 501), "a shaking desk does not count")
+        p.moved(to: Vec2(4, 0), at: 502)
+        #expect(!p.isHidden(at: 502))
+    }
+
+    @Test func itDoesNotMatterWhatIsUnderThePointer() {
+        // It used to depend on whether the pointer was over text, which made it look random.
+        for blank in [false, true] {
+            var p = Presence(at: Vec2(700, 3), time: 0)
+            p.isBlank = blank
+            p.pressedKey(at: 1, isShortcut: false)
+            p.pressedKey(at: 1.1, isShortcut: false)
+            #expect(p.isHidden(at: 1.1))
+        }
+    }
+
+    @Test func shortcutsAndSlowKeysAreNotTyping() {
+        var p = Presence(at: .zero, time: 0)
+        for i in 0..<6 { p.pressedKey(at: 1 + Double(i) * 0.2, isShortcut: true) }
+        p.pressedKey(at: 5, isShortcut: false)
+        p.pressedKey(at: 8, isShortcut: false)
+        p.pressedKey(at: 8.1, isShortcut: true)
+        #expect(!p.isHidden(at: 9))
+    }
+
+    @Test func clickingAndScrollingBringItBack() {
+        for event in [Cat.Event.press(.left), .scroll] {
+            var p = Presence(at: .zero, time: 0)
+            p.pressedKey(at: 1, isShortcut: false)
+            p.pressedKey(at: 1.1, isShortcut: false)
+            p.usedMouse(for: .volume, at: 1.2)
+            #expect(p.isHidden(at: 1.2), "turning up the volume has nothing to do with the mouse")
+            p.usedMouse(for: event, at: 1.3)
+            #expect(!p.isHidden(at: 1.3))
+        }
+    }
+
+    @Test func canStayWhileSomeoneTypes() {
+        var p = Presence(at: .zero, time: 0)
+        p.hidesWhileTyping = false
+        p.pressedKey(at: 1, isShortcut: false)
+        p.pressedKey(at: 1.1, isShortcut: false)
+        #expect(!p.isHidden(at: 1.1))
+    }
+
+    @Test func leavesFilmsAndGamesAlone() {
+        var p = Presence(at: .zero, time: 0)
+        p.isWatching = true
+        #expect(!p.isHidden(at: 2), "not at once")
+        #expect(p.isHidden(at: 3.5))
+        p.moved(to: Vec2(50, 0), at: 4)
+        #expect(!p.isHidden(at: 4))
+        p.isBlank = true
+        #expect(p.isHidden(at: 4), "an app that wants no pointer gets none")
     }
 }

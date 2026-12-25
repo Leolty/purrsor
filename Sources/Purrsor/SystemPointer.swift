@@ -1,4 +1,5 @@
 import AppKit
+import CatKit
 
 /// Hides the real pointer while the cat stands in for it, and makes sure it always comes back.
 ///
@@ -10,6 +11,7 @@ final class SystemPointer: @unchecked Sendable {
     private typealias SetProperty = @convention(c) (UInt32, UInt32, CFString, CFTypeRef) -> Int32
     private typealias Visible = @convention(c) () -> UInt32
     private typealias Seed = @convention(c) () -> Int32
+    private typealias ReadScale = @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
 
     private static func find<T>(_ name: String, as type: T.Type) -> T? {
         dlsym(UnsafeMutableRawPointer(bitPattern: -2), name).map { unsafeBitCast($0, to: type) }  // -2 is RTLD_DEFAULT
@@ -17,6 +19,8 @@ final class SystemPointer: @unchecked Sendable {
 
     private let visible = find("CGCursorIsVisible", as: Visible.self)
     private let seed = find("CGSCurrentCursorSeed", as: Seed.self)
+    private let readScale = find("CGSGetCursorScale", as: ReadScale.self)
+    private var connection: UInt32?
     private let lock = NSLock()
     private var wanted = false      // the app wants the pointer hidden
     private var hides = 0           // how many hides have to be undone
@@ -29,9 +33,8 @@ final class SystemPointer: @unchecked Sendable {
 
     init() {
         _ = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY)
-        if let connection = Self.find("CGSMainConnectionID", as: Connection.self), let set = Self.find("CGSSetConnectionProperty", as: SetProperty.self) {
-            _ = set(connection(), connection(), "SetsCursorInBackground" as CFString, kCFBooleanTrue)
-        }
+        connection = Self.find("CGSMainConnectionID", as: Connection.self)?()
+        if let connection, let set = Self.find("CGSSetConnectionProperty", as: SetProperty.self) { _ = set(connection, connection, "SetsCursorInBackground" as CFString, kCFBooleanTrue) }
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .userInteractive))
         timer.schedule(deadline: .now() + 1, repeating: 0.5, leeway: .milliseconds(100))
         timer.setEventHandler { [weak self] in self?.check() }
@@ -67,41 +70,69 @@ final class SystemPointer: @unchecked Sendable {
         lock.withLock { if wanted, hides > 0, CACurrentMediaTime() - lastBeat > Self.patience { restore() } }
     }
 
-    // MARK: What the pointer would look like
+    // MARK: What the Mac's own pointer would look like
 
-    /// A pointer that says more than "here", such as an I-beam or a resize arrow. The app shows these next to the cat.
-    struct Glyph { let image: CGImage, size: CGSize, hotSpot: CGPoint, isText: Bool }
+    /// One of the Mac's own shapes, in the colors of the mark that takes the pointer's place.
+    struct Picture { let image: CGImage, size: CGSize, hotSpot: CGPoint }
 
-    private var lastSeed: Int32 = -1, lastLook: CFTimeInterval = 0
-    private(set) var glyph: Glyph?
-    private lazy var plain: [[UInt8]] = [NSCursor.arrow, .pointingHand].compactMap { Self.outline(of: $0.image) }
+    enum Look {
+        case arrow
+        /// Over links and buttons.
+        case hand
+        /// Over text.
+        case beam
+        /// An app has asked for no pointer: a game, a film, or a page that draws one of its own.
+        case nothing
+        /// Anything else, such as a resize arrow.
+        case picture(Picture)
 
-    /// Looks at the system's current pointer if it has changed. Returns true when `glyph` is new.
-    func updateGlyph(now: CFTimeInterval) -> Bool {
+        #if DEBUG
+        var name: String { switch self { case .arrow: "arrow"; case .hand: "hand"; case .beam: "beam"; case .nothing: "nothing"; case .picture(let p): "picture \(Int(p.size.width))x\(Int(p.size.height))" } }
+        #endif
+    }
+
+    private(set) var look = Look.arrow
+    /// How large the person wants their pointer, from the Mac's accessibility settings. 1 is normal.
+    private(set) var size: CGFloat = 1
+    private var lastSeed: Int32 = -1, lastLook: CFTimeInterval = 0, lastSize: CFTimeInterval = 0
+    private lazy var arrow = Self.outline(of: NSCursor.arrow.image)
+    private lazy var hand = Self.outline(of: NSCursor.pointingHand.image)
+
+    /// Looks at the Mac's pointer if it has changed. Returns true when it has.
+    func update(now: CFTimeInterval) -> Bool {
+        if now - lastSize > 2 { lastSize = now; readSize() }
         guard let seed, now - lastLook > 0.03 else { return false }
         let s = seed()
         guard s != lastSeed else { return false }
         lastSeed = s
         lastLook = now
-        let before = glyph?.image
-        glyph = NSCursor.currentSystem.flatMap(describe)
-        return before !== glyph?.image
+        look = NSCursor.currentSystem.map(describe) ?? .arrow
+        return true
+    }
+
+    private func readSize() {
+        var scale: Float = 1
+        guard let connection, readScale?(connection, &scale) == 0 else { return }
+        size = CGFloat(clamp(scale, 1, 4))
     }
 
     #if DEBUG
-    func rehearse(_ cursor: NSCursor?) { glyph = cursor.flatMap(describe) }
+    func rehearse(_ look: Look) { self.look = look }
+    func rehearse(_ cursor: NSCursor) { look = describe(cursor) }
     #endif
 
-    private func describe(_ cursor: NSCursor) -> Glyph? {
+    private func describe(_ cursor: NSCursor) -> Look {
         let image = cursor.image, size = image.size
-        guard size.width > 1, size.height > 1, size.width < 256, let mask = Self.outline(of: image), mask.contains(where: { $0 > 40 }) else { return nil }
-        // An ordinary arrow or hand, in any color: the cat takes its place.
-        for p in plain where zip(p, mask).reduce(0, { $0 + abs(Int($1.0) - Int($1.1)) }) < p.count * 14 { return nil }
+        guard size.width > 1, size.height > 1, let mask = Self.outline(of: image) else { return .nothing }
+        guard mask.contains(where: { $0 > 12 }) else { return .nothing }
+        func isLike(_ other: [UInt8]?) -> Bool { other.map { zip($0, mask).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) } < mask.count * 14 } ?? false }
+        if isLike(arrow) { return .arrow }
+        if isLike(hand) { return .hand }
+        if size.width <= 26, size.height >= 16, abs(cursor.hotSpot.x - size.width / 2) < 3, Self.isNarrow(mask) { return .beam }
         var rect = CGRect(origin: .zero, size: size)
         let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
-        guard let picture = image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale)]) else { return nil }
-        let isText = size.width <= 26 && size.height >= 16 && abs(cursor.hotSpot.x - size.width / 2) < 3 && Self.isNarrow(mask)
-        return Glyph(image: picture, size: size, hotSpot: cursor.hotSpot, isText: isText)
+        guard size.width < 256, let own = image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale * self.size)]) else { return .arrow }
+        return .picture(Picture(image: Laser.tinted(own) ?? own, size: size, hotSpot: cursor.hotSpot))
     }
 
     private static let side = 24

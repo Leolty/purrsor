@@ -29,12 +29,10 @@ public struct Cat {
 
     /// Points per cat unit at normal size.
     public static let standardScale: Float = 40.5
-    /// Which way the cat faces when it waits: down and to the left, with a front paw next to the pointer.
+    /// Which way the cat faces when it waits to the right of the pointer: down and to the left, with a front paw next to it.
     public static let restHeading: Float = 135
-    /// Where it stands then, in cat units from the pointer.
-    public static let restOffset = Vec2(0.99, -0.07)
-    /// How many seconds it runs behind a fast pointer, as in the original.
-    public static let delay: Float = 0.05
+    /// Points between the edge of the pointer and the cat's outline, at normal size. It is the same in every pose.
+    public static let gap: Float = 6
     /// Seconds without anything happening until the cat sits, lies down and is asleep.
     public static let sitsAfter: Float = 3, liesDownAfter: Float = 5.2
 
@@ -42,8 +40,10 @@ public struct Cat {
 
     /// 1 is normal size.
     public var size: Float = 1
-    /// Lowered by the app over menus and text, where the cat would be in the way.
+    /// Lowered by the app while a menu is open, as in the original, so that the menu can be read.
     public var shrink: Float = 1
+    /// The screen the pointer is on, as its top left and bottom right corner. The cat stays inside.
+    public var yard: (min: Vec2, max: Vec2)?
     public var naps = true
     /// Leaves out rolling and spinning, for people who have asked their Mac for less motion.
     public var calm = false
@@ -68,22 +68,23 @@ public struct Cat {
     public var isBusy: Bool { action == .spin || action == .purr }
     public var isAsleep: Bool { base == .sleep && action == nil }
     /// True when nothing but breathing is going on, so the app can draw fewer frames.
-    public var isResting: Bool { action == nil && !isMoving && settled > 0.99 && rest > 0.6 && dot < 0.01 && fadeAge > 0.5 }
+    public var isResting: Bool { action == nil && !isMoving && chase.settled > 0.99 && abs(nook - wantedNook) < 0.002 && rest > 0.6 && dot < 0.01 && fadeAge > 0.5 }
 
     private var pointer: Vec2
     private var body: Spring2
     private var facing = Spring(Cat.restHeading)
     private var zoom = Spring(1)
-    private var spot = Cat.restOffset  // where the cat wants to stand, in cat units from the pointer
-    private var orbit: Float = 0       // how fast it is walking around the pointer, in cat units per second
-    private var pull: Float = 0        // 1 once it is in full pursuit, so that it takes off instead of being yanked along
-    private var settled: Float { 1 - min(1, simd_distance(spot, Cat.restOffset)) }
+    private var berth = Berth.standard
+    private var chase: Chase           // where the cat wants to stand
+    private var nook: Float = 1        // how far from the pointer it waits, in cat units: a sleeping cat takes up other room than a standing one
+    private var wantedNook: Float = 1, front: Float = 1
+    private var nookKey: (Clip, Float, Float)?
     private var pace: Float = 0       // the pointer's speed, smoothed
     private var lead = Vec2.zero       // how far ahead the cat has to be sent to be seen in the right place, in points
     private var still: Float = 1      // seconds since the pointer moved
     private var anchor: Vec2          // where it was then
     private var rest: Float = 0       // seconds since anything happened
-    private var chase: Float = 1      // 0 just after being busy, so that the cat runs back instead of teleporting
+    private var eagerness: Float = 1  // 0 just after being busy, so that the cat runs back instead of teleporting
     private var clock: Float = 0
     private var held = false
     private var pressedAt = Vec2.zero
@@ -105,8 +106,18 @@ public struct Cat {
     public init(at pointer: Vec2) {
         self.pointer = pointer
         anchor = pointer
-        body = Spring2(pointer + Cat.restOffset * Cat.standardScale)
+        body = Spring2(pointer)
+        chase = Chase(berth, .init(pointer: pointer, scale: Cat.standardScale, margin: 0.2, pace: 0, waits: 1, stride: 0, chase: 1, rest: 1, front: 1))
+        jump(to: pointer)
     }
+
+    /// What decides where the cat goes.
+    private func situation(waits: Float) -> Chase.Situation {
+        .init(pointer: pointer, scale: scale, margin: margin, pace: pace, waits: waits, stride: stride, chase: eagerness, rest: nook, front: front, yard: yard)
+    }
+
+    /// Free space, in cat units, that belongs to the pointer.
+    private var margin: Float { (Float(Laser.radius) + Cat.gap * size.squareRoot()) / scale }
 
     // MARK: Events
 
@@ -167,13 +178,15 @@ public struct Cat {
     public mutating func jump(to p: Vec2) {
         pointer = p
         anchor = p
-        spot = Cat.restOffset
-        orbit = 0
-        pull = 0
-        body.snap(to: p + Cat.restOffset * Cat.standardScale * size * shrink)
-        facing.snap(to: Cat.restHeading)
-        pace = 0; lead = .zero; still = 1; rest = 0; chase = 1; dot = 0
-        action = nil; takes += 1; base = .idle; isMoving = false; held = false; isDragging = false; isLoading = false; isLoadingWanted = false
+        base = .idle
+        zoom.snap(to: size * shrink)
+        pace = 0; lead = .zero; still = 1; rest = 0; eagerness = 1; stride = 0; dot = 0
+        measureNook()
+        nook = wantedNook
+        chase = Chase(berth, situation(waits: 1))
+        body.snap(to: p + chase.home * scale)
+        facing.snap(to: Berth.watching(-chase.home))
+        action = nil; takes += 1; isMoving = false; held = false; isDragging = false; isLoading = false; isLoadingWanted = false
     }
 
     // MARK: Every frame
@@ -205,108 +218,57 @@ public struct Cat {
         choose()
         compose(dt)
 
-        let lost: Float = isBusy ? 1 : ramp(0.25, 0.6, simd_distance(position, p + Cat.restOffset * scale) / scale)
+        let lost: Float = isBusy ? 1 : ramp(0.25, 0.6, simd_distance(position, p + chase.home * scale) / scale)
         dot += (lost - dot) * (1 - exp(-dt * (lost > dot ? 12 : 16)))
     }
 
-    /// How far away, in cat units, a pointer that lies in direction `d` from the cat's feet must be to stay in plain view.
-    /// The cat is drawn standing up, so its picture reaches far up, less far to the sides, and hardly at all below its feet.
-    static func clearance(_ d: Vec2, running: Float = 0) -> Float {
-        guard simd_length(d) > 1e-4 else { return 1 }
-        let n = simd_normalize(d), across = abs(n.x) / lerp(1, 1.28, running), below = n.y / lerp(0.34, 0.37, running)
-        if n.y > 0 { return 1 / sqrt(across * across + below * below) }
-        return pow(pow(across, 6) + pow(n.y / 2.3, 6), -1 / 6)  // closer to a box, because of the ears
+    /// Works out how far from the pointer the cat has to wait in its present pose for the gap to be the same as in every other.
+    private mutating func measureNook() {
+        let margin = margin
+        let pose: Clip = switch base { case .sit, .loading: .sit; case .lieDown, .sleep: .sleep; default: .idle }
+        if let key = nookKey, key == (pose, margin, chase.side) { return }
+        nookKey = (pose, margin, chase.side)
+        var frame = CatFrame(pose: pose.pose(at: 0.25), heading: chase.side > 0 ? Cat.restHeading : 180 - Cat.restHeading)
+        frame.build = berth.build
+        let a = radians(Chase.bearing)
+        wantedNook = Berth.reach(frame.silhouette, Vec2(-cos(a) * chase.side, sin(a)), margin)
+        front = frame.silhouette.reach(Vec2(-chase.side, 0))
     }
 
     /// Moves and turns the cat, unless it is busy with a trick.
     private mutating func follow(_ dt: Float, _ moved: Vec2) {
         if isBusy {
             body.velocity = .zero
-            spot = (body.position - pointer) / scale
+            chase.stay(at: (body.position - pointer) / scale)
             lead = .zero
-            orbit = 0
-            pull = 0
-            chase = 0
+            eagerness = 0
             isMoving = false
             turn(to: Cat.restHeading, omega: 6, dt)  // so that it falls the way it always does
             return
         }
         let waits = 1 - ramp(70, 300, pace)
-        chase = min(1, chase + dt / 0.6)
-        let omega = lerp(10, 45, ease(chase))
-        let before = spot * scale
-        place(dt, moved, waits: waits)
+        eagerness = min(1, eagerness + dt / 0.6)
+        measureNook()
+        nook += (wantedNook - nook) * (1 - exp(-dt * 7))
+        let omega = lerp(10, 45, ease(eagerness)), before = chase.spot * scale
+        chase.step(dt, moved / scale, berth, situation(waits: waits))
         // At a steady speed the spring trails by 2 / omega seconds, so the cat is sent ahead by as much. A mouse reports unevenly, so this must not follow its speed too closely.
-        var goes = moved + spot * scale - before
+        var goes = moved + chase.spot * scale - before
         let most = simd_length(moved)
         if simd_length(goes) > most { goes *= most / simd_length(goes) }
         lead += (2 / omega / dt * goes - lead) * (1 - exp(-dt * 20))
-        body.step(to: pointer + spot * scale + lead, omega: omega, dt: dt)
+        body.step(to: pointer + chase.spot * scale + lead, omega: omega, dt: dt)
 
         let v = body.velocity, speed = simd_length(v) / size
         isMoving = speed > (isMoving ? 14 : 34)
         isRunning = isMoving && speed > (isRunning ? 340 : 430)
         stride += ((isRunning ? 1 : 0) - stride) * (1 - exp(-dt * 14))
-        if waits < 0.6 || chase < 0.8, speed > 60 {
+        if waits < 0.6 || eagerness < 0.8, speed > 60 {
             turn(to: degrees(atan2(v.y, v.x)), omega: 17, dt)
         } else {
             // It keeps an eye on the pointer, but turns its face to the viewer as far as it can.
-            let look = degrees(atan2(-spot.y, -spot.x))
-            turn(to: look >= 0 ? clamp(look, 180 - Cat.restHeading, Cat.restHeading) : look, omega: 10, dt)
+            turn(to: Berth.watching(-chase.spot), omega: 10, dt)
         }
-    }
-
-    /// The direction from the pointer to a place, in degrees from the right, counted over the top. Its usual place is at a few degrees.
-    private static func bearing(_ d: Vec2) -> Float { degrees(atan2(-d.y, d.x)) }
-    private static let home = bearing(restOffset)
-
-    /// How far from the pointer the cat has to stand to leave it in plain view, in cat units, if it stands in direction `d` from there.
-    private func room(_ d: Vec2, _ waits: Float) -> Float {
-        let free = Cat.clearance(-d, running: stride) + Float(Laser.radius) * sqrt(size) / scale
-        // Where it waits, its distance is the one in the original.
-        return lerp(free, simd_length(Cat.restOffset), waits * (1 - ramp(8, 40, abs(wrapDegrees(Cat.bearing(d) - Cat.home)))))
-    }
-
-    /// Decides where the cat should stand: behind the pointer while that moves, beside it when it stops, and never on it.
-    private mutating func place(_ dt: Float, _ moved: Vec2, waits: Float) {
-        let quick: Float = 10 * dt, step = simd_length(moved) / scale  // the most a cat can dodge or catch up in this frame, and what the pointer moved
-        // It stays where it is while the pointer moves on ...
-        spot -= moved / scale
-        if simd_length(spot) < 0.01 { spot = Vec2(0, -0.01) }
-        var far = simd_length(spot)
-        // At speed it leaves a little more room, because it cannot stop as suddenly as a hand.
-        let enough = room(spot, waits), wanted = enough + max(0.012 * pace, Cat.delay * pace - enough * scale) / scale, isBehind = far > wanted
-        pull = clamp(pull + (isBehind ? dt : -dt) / 0.2, 0, 1)
-        if isBehind {
-            // ... until it has fallen too far behind.
-            let sprint = (far - wanted) * (1 - exp(-dt * 12 * ease(chase)))
-            spot *= max(wanted, far - step * ease(pull) - max(quick, sprint)) / far
-        } else {
-            // It gets out of the way of a slow pointer, by the nearest side. A fast one may run right through between its legs.
-            func open(_ s: Vec2) -> Float { simd_length(s) / room(s, waits) }
-            let slope = Vec2(open(spot + Vec2(0.02, 0)) - open(spot - Vec2(0.02, 0)), open(spot + Vec2(0, 0.02)) - open(spot - Vec2(0, 0.02))) / 0.04, steep = max(simd_length(slope), 0.05)
-            spot += slope / steep * min(quick, max(0, 1 - open(spot)) / steep * (1 - exp(-dt * 60 * waits)))
-        }
-        // When the pointer stops, the cat walks around it to its usual place: behind the pointer if it comes from the left, straight up if it comes from below.
-        far = simd_length(spot)
-        var angle = Cat.bearing(spot)
-        if angle < -130 { angle += 360 }
-        func at(_ a: Float) -> Vec2 { Vec2(cos(radians(a)), -sin(radians(a))) }
-        let parts = 24, part = (angle - Cat.home) / Float(parts)
-        var way: Float = 0, first: Float = 0, last = at(angle) * room(at(angle), waits)
-        for i in 1...parts {
-            let d = at(angle - part * Float(i)), p = d * room(d, waits)
-            way += simd_distance(p, last)
-            if i == 1 { first = way }
-            last = p
-        }
-        var walk = Spring(way, velocity: -orbit)
-        walk.step(to: 0, omega: 15, dt: dt)
-        orbit = clamp(-walk.v, 0, min(14, orbit + 130 * dt)) * waits * (1 - ramp(1.3, 2.5, far / room(spot, waits)))  // coming from far away, it runs straight to the pointer first
-        if first > 1e-4 { angle -= part * min(Float(parts), orbit * dt / first) }
-        spot = at(angle) * far
-        // The last few steps lead exactly to the place in the original.
-        spot += (Cat.restOffset - spot) * (1 - exp(-dt * 20 * waits * (1 - ramp(8, 40, abs(angle - Cat.home)))))
     }
 
     /// Turns the short way round. For an about-turn it goes past the viewer, not past its tail.

@@ -105,7 +105,7 @@ struct Film {
         }
         c.restoreGState()
         c.translateBy(x: CGFloat(p.x), y: CGFloat(p.y))
-        Laser.draw(in: c)
+        Laser().draw(in: c)
         c.restoreGState()
         return c.makeImage()
     }

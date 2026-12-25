@@ -77,6 +77,7 @@ import ServiceManagement
         ]))
         menu.addItem(Item("Sounds", on: p.sounds) { p.sounds.toggle() })
         menu.addItem(Item("Naps", on: p.naps) { p.naps.toggle() })
+        menu.addItem(Item("Hide While Typing", on: p.hidesWhileTyping) { p.hidesWhileTyping.toggle() })
         menu.addItem(Item("Ball of Yarn", on: p.yarn) { p.yarn.toggle() })
         menu.addItem(.separator())
         menu.addItem(Item("Show Tricks and Settings…", openHome))

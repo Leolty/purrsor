@@ -33,7 +33,7 @@ public struct CatFrame {
         }
         u[Slot.view.rawValue] = Vec4(origin.x, origin.y, 1 / scale, coat == .orange ? 1 : 0)
         u[Slot.face.rawValue] = Vec4(p[.eyes], p[.mouth], p[.happy], p[.dizzy])
-        u[Slot.style.rawValue] = Vec4(0.075, 0.26, spinner ?? -1, p[.ball])
+        u[Slot.style.rawValue] = Vec4(CatFrame.outline, 0.26, spinner ?? -1, p[.ball])
         u[Slot.up.rawValue] = Vec4(Camera.ground(Vec3(0, 0, 1)), 0)
         u[Slot.light.rawValue] = Vec4(simd_normalize(Camera.ground(Vec3(-0.24, 0.05, 1))), 0)
         let spine = Slot.spine.rawValue
