@@ -4,7 +4,7 @@ import CatKit
 
 /// Developer aid, left out of release builds. Drives the cat with a scripted pointer instead of the real one, which it leaves alone, and writes down what every frame did.
 ///
-///     CAT_REHEARSAL=script.json .build/debug/CatCatCursor
+///     CAT_REHEARSAL=script.json .build/debug/Purrsor
 ///
 /// The script holds `path` ([seconds, x, y], joined by straight lines), `events` ([seconds, name]), `shots` (seconds at which to save the app's own windows) and `out`, a folder.
 @MainActor final class Rehearsal {

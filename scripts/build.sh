@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds "build/Cat Cat Cursor.app".
+# Builds "build/Purrsor.app".
 #
 #   scripts/build.sh          for this Mac
 #   scripts/build.sh --dist   for every Mac, together with the disk image and the zip of a release
@@ -8,21 +8,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version="$(cat VERSION)"
-app="build/Cat Cat Cursor.app"
+app="build/Purrsor.app"
 archs=("$(uname -m)")
 [[ "${1:-}" == --dist ]] && archs=(arm64 x86_64)
 
 # Every architecture has a folder of its own, so they can be built side by side.
-build() { swift build -c release --product CatCatCursor --triple "$1-apple-macosx14.0" --scratch-path ".build/$1" "${@:2}"; }
+build() { swift build -c release --product Purrsor --triple "$1-apple-macosx14.0" --scratch-path ".build/$1" "${@:2}"; }
 jobs=()
 for arch in "${archs[@]}"; do build "$arch" & jobs+=($!); done
 for job in "${jobs[@]}"; do wait "$job"; done
 binaries=()
-for arch in "${archs[@]}"; do binaries+=("$(build "$arch" --show-bin-path)/CatCatCursor"); done
+for arch in "${archs[@]}"; do binaries+=("$(build "$arch" --show-bin-path)/Purrsor"); done
 
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-xcrun lipo -create -output "$app/Contents/MacOS/CatCatCursor" "${binaries[@]}"
+xcrun lipo -create -output "$app/Contents/MacOS/Purrsor" "${binaries[@]}"
 cp App/AppIcon.icns "$app/Contents/Resources/"
 cp LICENSE "$app/Contents/Resources/"
 cp App/Info.plist "$app/Contents/Info.plist"
@@ -34,19 +34,19 @@ else
     codesign --force --sign - "$app"
 fi
 codesign --verify --strict "$app"
-echo "$app $version ($(xcrun lipo -archs "$app/Contents/MacOS/CatCatCursor"))"
+echo "$app $version ($(xcrun lipo -archs "$app/Contents/MacOS/Purrsor"))"
 [[ "${1:-}" == --dist ]] || exit 0
 
-rm -f build/CatCatCursor.dmg build/CatCatCursor.zip
-ditto -c -k --keepParent "$app" build/CatCatCursor.zip
+rm -f build/Purrsor.dmg build/Purrsor.zip
+ditto -c -k --keepParent "$app" build/Purrsor.zip
 if command -v dmgbuild >/dev/null; then
-    dmgbuild -s App/dmg.py "Cat Cat Cursor" build/CatCatCursor.dmg
+    dmgbuild -s App/dmg.py "Purrsor" build/Purrsor.dmg
 else
     echo "dmgbuild is not installed, so the disk image will have no background picture."
     stage="$(mktemp -d)"
     cp -R "$app" "$stage/"
     ln -s /Applications "$stage/Applications"
-    hdiutil create -quiet -volname "Cat Cat Cursor" -srcfolder "$stage" -format UDZO build/CatCatCursor.dmg
+    hdiutil create -quiet -volname "Purrsor" -srcfolder "$stage" -format UDZO build/Purrsor.dmg
     rm -rf "$stage"
 fi
-(cd build && shasum -a 256 CatCatCursor.dmg CatCatCursor.zip | tee SHA256SUMS)
+(cd build && shasum -a 256 Purrsor.dmg Purrsor.zip | tee SHA256SUMS)

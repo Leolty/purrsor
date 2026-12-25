@@ -19,7 +19,7 @@ import ServiceManagement
         item.menu = menu
         watch = stage.$pauses.sink { [weak self] pauses in
             let symbol = pauses.contains(.byHand) || pauses.contains(.app) ? "pawprint" : "pawprint.fill"
-            self?.item.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Cat Cat Cursor")
+            self?.item.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Purrsor")
         }
     }
 
@@ -68,9 +68,9 @@ import ServiceManagement
         menu.addItem(Item("Show Tricks and Settings…", openHome))
         menu.addItem(Item("Open at Login", on: LoginItem.isOn) { LoginItem.isOn.toggle() })
         menu.addItem(Item("Check for Updates…") { Task { await Updates.check() } })
-        menu.addItem(Item("About Cat Cat Cursor") { About.show() })
+        menu.addItem(Item("About Purrsor") { About.show() })
         menu.addItem(.separator())
-        menu.addItem(Item("Quit Cat Cat Cursor") { NSApp.terminate(nil) })
+        menu.addItem(Item("Quit Purrsor") { NSApp.terminate(nil) })
     }
 }
 
@@ -83,7 +83,7 @@ import ServiceManagement
             } catch {
                 let alert = NSAlert()
                 alert.messageText = "macOS didn’t accept the change"
-                alert.informativeText = "Move Cat Cat Cursor to your Applications folder and try again, or change it in System Settings under General, Login Items.\n\n\(error.localizedDescription)"
+                alert.informativeText = "Move Purrsor to your Applications folder and try again, or change it in System Settings under General, Login Items.\n\n\(error.localizedDescription)"
                 NSApp.activate()
                 alert.runModal()
             }
@@ -92,7 +92,7 @@ import ServiceManagement
 }
 
 @MainActor enum About {
-    static let repository = URL(string: "https://github.com/Leolty/cat-cat-cursor")!
+    static let repository = URL(string: "https://github.com/Leolty/purrsor")!
     static let post = URL(string: "https://x.com/bitan_builds/status/2136065279038029899")!
     static let original = URL(string: "https://www.catcursor.space")!
 
@@ -110,7 +110,7 @@ import ServiceManagement
         add("this post on X", post)
         add(".\nThe cat’s design is theirs. Their own app is at ")
         add("catcursor.space", original)
-        add(". Cat Cat Cursor is not connected to it.\n")
+        add(". Purrsor is not connected to it.\n")
         add("Source code", repository)
         NSApp.activate()
         NSApp.orderFrontStandardAboutPanel(options: [.credits: text])
@@ -124,12 +124,12 @@ import ServiceManagement
     static func check() async {
         let alert = NSAlert(), current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
         do {
-            var request = URLRequest(url: URL(string: "https://api.github.com/repos/Leolty/cat-cat-cursor/releases/latest")!, timeoutInterval: 15)
+            var request = URLRequest(url: URL(string: "https://api.github.com/repos/Leolty/purrsor/releases/latest")!, timeoutInterval: 15)
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
             let (data, _) = try await URLSession.shared.data(for: request)
             let release = try JSONDecoder().decode(Release.self, from: data), newest = release.tag_name.trimmingCharacters(in: ["v"])
             if newest.compare(current, options: .numeric) == .orderedDescending {
-                alert.messageText = "Cat Cat Cursor \(newest) is available"
+                alert.messageText = "Purrsor \(newest) is available"
                 alert.informativeText = "You have version \(current)."
                 alert.addButton(withTitle: "Open the Download Page")
                 alert.addButton(withTitle: "Later")
@@ -137,7 +137,7 @@ import ServiceManagement
                 if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(release.html_url) }
                 return
             }
-            alert.messageText = "Cat Cat Cursor is up to date"
+            alert.messageText = "Purrsor is up to date"
             alert.informativeText = "Version \(current) is the newest one."
         } catch {
             alert.messageText = "Couldn’t check for updates"
