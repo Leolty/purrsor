@@ -53,6 +53,9 @@ public enum Clip: String, CaseIterable, Sendable {
         }
     }
 
+    /// Whether this is how a mouse button is answered.
+    var isSwat: Bool { self == .left || self == .right || self == .both }
+
     private typealias Key = (time: Float, pose: Pose)
 
     /// Eases from key to key.

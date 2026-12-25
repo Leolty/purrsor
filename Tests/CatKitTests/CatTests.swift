@@ -20,11 +20,20 @@ struct Walkthrough {
     }
 
     mutating func wait(_ seconds: Float, at p: Vec2 = Vec2(500, 500), every: ((Cat) -> Void)? = nil) { run(seconds, every: every) { _ in p } }
+
+    /// Moves the pointer from the middle in some direction, the way a hand does, and returns where it stops.
+    mutating func flick(_ distance: Float, toward angle: Float, every: ((Cat) -> Void)? = nil) -> Vec2 {
+        let a = radians(angle), start = Vec2(500, 500), end = start + Vec2(cos(a), sin(a)) * distance, time = 0.10 + 0.105 * log2(distance / 12 + 1)
+        run(time, every: every) { let u = min(1, $0 / time); return lerp(start, end, u * u * u * (10 + u * (6 * u - 15))) }
+        return end
+    }
 }
 
 extension Cat {
     /// Points between the edge of the red dot and the cat's outline. Negative when they touch.
     func gap(to p: Vec2) -> Float { frame.silhouette.distance(to: (p - position) / scale) * scale - pointerWidth }
+    /// How far it is through one of these animations, or 0.
+    func time(of clips: Clip...) -> Float { clips.contains(clip) ? progress : 0 }
     func covers(_ p: Vec2) -> Bool { frame.silhouette.distance(to: (p - position) / scale) < 0 }
     /// How far the picture sticks out of the screen, in points.
     func sticksOut(of yard: (min: Vec2, max: Vec2)) -> Float {
@@ -66,17 +75,86 @@ extension Cat {
                 var w = Walkthrough()
                 w.cat.size = size
                 w.wait(1)
-                let a = Float(k) * .pi / 12, end = Vec2(500, 500) + Vec2(cos(a), sin(a)) * distance
-                let time = 0.10 + 0.105 * log2(distance / 12 + 1)
-                w.run(time) { let u = min(1, $0 / time); return lerp(Vec2(500, 500), end, u * u * u * (10 + u * (6 * u - 15))) }
+                let end = w.flick(distance, toward: Float(k) * 15)
                 w.wait(0.15, at: end)
                 all += 1
                 if w.cat.covers(end) { covered += 1 }
                 w.wait(0.6, at: end)
-                #expect(abs(w.cat.gap(to: end) - Cat.gap * size.squareRoot()) < 1.5, "beside it soon after, but \(w.cat.gap(to: end)) points away")
+                let more = w.cat.gap(to: end) / size.squareRoot() - Cat.gap
+                #expect(more > -1 && more < 4, "the usual gap soon after, but it was \(w.cat.gap(to: end)) points at \(k * 15) degrees")
             }
         }
         #expect(covered * 30 <= all, "\(covered) of \(all)")
+    }
+
+    @Test func staysWhereItArrives() {
+        // Running there and straight on to the usual place would be a lot of turning for nothing.
+        for k in 0..<24 {
+            var w = Walkthrough()
+            w.wait(0.5)
+            let end = w.flick(300, toward: Float(k) * 15)
+            w.wait(0.3, at: end)
+            let place = w.cat.position, heading = w.cat.heading
+            #expect(abs(wrapDegrees(heading - Float(k) * 15)) < 40, "it still looks the way it ran")
+            w.wait(0.6, at: end)
+            #expect(simd_distance(w.cat.position, place) < 5 && abs(wrapDegrees(w.cat.heading - heading)) < 8, "\(k * 15) degrees")
+        }
+    }
+
+    @Test func aNudgeDoesNotTurnItAround() {
+        for distance in [8, 16, 30] as [Float] {
+            for k in 0..<24 {
+                var w = Walkthrough(), most: Float = 0
+                w.wait(0.5)
+                let watch: (Cat) -> Void = { most = max(most, abs(wrapDegrees($0.heading - Cat.restHeading))) }
+                let end = w.flick(distance, toward: Float(k) * 15, every: watch)
+                w.wait(3, at: end, every: watch)
+                #expect(most < 60, "turned by \(most) degrees when the pointer moved \(distance) points toward \(k * 15) degrees")
+            }
+        }
+    }
+
+    @Test(arguments: [Cat.Paw.left, .right, .both]) func pouncesForwardFromWhereItIs(paw: Cat.Paw) {
+        // Flick the mouse and click at once: it has to go on the way it is heading, not circle around to the usual side first.
+        for k in 0..<24 {
+            for pause in [Float(0.03), 0.12, 0.5] {
+                var w = Walkthrough(), nearest = Float.infinity, turned: Float = 0
+                w.wait(0.5)
+                let end = w.flick(300, toward: Float(k) * 15)
+                w.wait(pause, at: end)
+                w.cat.handle(.press(paw))
+                w.cat.handle(.release)
+                w.wait(0.4, at: end) { cat in
+                    let paws = cat.frame.landmarks, hits = paw == .left ? paws.frontLeft : paw == .right ? paws.frontRight : (paws.frontLeft + paws.frontRight) / 2
+                    nearest = min(nearest, simd_distance(cat.position + hits * cat.scale, end))
+                    if cat.time(of: .left, .right, .both) > 0.2 { turned = max(turned, abs(wrapDegrees(cat.heading - Float(k) * 15))) }
+                }
+                #expect(nearest < 6, "the paw came as close as \(nearest) points at \(k * 15) degrees")
+                #expect(turned < 45, "it looked \(turned) degrees away from where it was going, \(k * 15) degrees")
+                w.wait(0.35, at: end)
+                #expect(w.cat.gap(to: end) > Cat.gap - 1.5, "and steps back again, but \(w.cat.gap(to: end)) at \(k * 15) degrees")
+            }
+        }
+    }
+
+    @Test func strollsHomeWithoutHurry() {
+        for k in 0..<24 {
+            var w = Walkthrough()
+            w.wait(0.5)
+            let end = w.flick(300, toward: Float(k) * 15)
+            w.wait(Cat.lingers, at: end)
+            var last = w.cat, fastest: Float = 0, turning: Float = 0, closest = Float.infinity
+            w.wait(3.4, at: end) { cat in
+                fastest = max(fastest, simd_distance(cat.position, last.position) * 120)
+                turning = max(turning, abs(wrapDegrees(cat.heading - last.heading)) * 120)
+                closest = min(closest, cat.gap(to: end))
+                last = cat
+            }
+            #expect(fastest < 200, "\(fastest) points per second from \(k * 15) degrees")
+            #expect(turning < 330, "\(turning) degrees per second from \(k * 15) degrees")
+            #expect(closest > -2, "\(closest) points from the dot on the way, from \(k * 15) degrees")
+            #expect([45, 135].contains { abs(wrapDegrees(w.cat.heading - $0)) < 2 } && abs(w.cat.position.y - end.y) < 5, "beside the pointer, with its face to the viewer")
+        }
     }
 
     @Test(arguments: [Float(0.5), 1, 2], [false, true]) func theGapIsTheSameInEveryPose(size: Float, onTheLeft: Bool) {
@@ -113,11 +191,13 @@ extension Cat {
             w.cat.yard = yard
             w.wait(0.5, at: Vec2(700, 450))
             w.run(0.6, every: { out = max(out, $0.position.y - yard.max.y, yard.min.y - $0.position.y, $0.position.x - yard.max.x, yard.min.x - $0.position.x) }) { lerp(Vec2(700, 450), place, ease($0 / 0.6)) }
-            w.wait(1.2, at: place)
-            #expect(out < 1, "runs off the screen on its way to \(place)")
-            #expect(w.cat.sticksOut(of: yard) < 0.2 * w.cat.scale, "\(w.cat.sticksOut(of: yard) / w.cat.scale) units at \(place)")
-            #expect(w.cat.gap(to: place) > Cat.gap * size.squareRoot() - 2, "\(w.cat.gap(to: place)) points at \(place)")
-            #expect([45, 135].contains { abs(wrapDegrees(w.cat.heading - $0)) < 2 }, "and it shows its face")
+            for moment in [Float(0.5), 3] {
+                w.wait(moment, at: place)
+                #expect(out < 1, "runs off the screen on its way to \(place)")
+                #expect(w.cat.sticksOut(of: yard) < 0.2 * w.cat.scale, "\(w.cat.sticksOut(of: yard) / w.cat.scale) units at \(place) after \(moment) s")
+                #expect(w.cat.gap(to: place) > Cat.gap * size.squareRoot() - 2, "\(w.cat.gap(to: place)) points at \(place) after \(moment) s")
+            }
+            #expect([45, 135].contains { abs(wrapDegrees(w.cat.heading - $0)) < 6 }, "in the end it shows its face, but at \(place) it looks toward \(w.cat.heading), \((w.cat.position - place) / w.cat.scale) units away")
         }
     }
 
@@ -138,14 +218,14 @@ extension Cat {
     }
 
     @Test func startsAndStopsWithoutAJerk() {
+        // It may get going quickly, but gradually: what the eye notices is a sudden change of acceleration.
         for distance in [30, 90, 300, 900] as [Float] {
             for k in 0..<24 {
-                var w = Walkthrough(), last = w.cat.position, speed = Vec2.zero, worst: Float = 0
-                let a = Float(k) * .pi / 12, end = Vec2(500, 500) + Vec2(cos(a), sin(a)) * distance, time = 0.10 + 0.105 * log2(distance / 12 + 1)
-                let watch: (Cat) -> Void = { let now = ($0.position - last) * 120; worst = max(worst, simd_distance(now, speed)); speed = now; last = $0.position }
-                w.run(time, every: watch) { let u = min(1, $0 / time); return lerp(Vec2(500, 500), end, u * u * u * (10 + u * (6 * u - 15))) }
-                w.wait(0.8, at: end, every: watch)
-                #expect(worst < 260, "changed its speed by \(worst) points/s between two frames, \(distance) points toward \(k * 15) degrees")
+                var w = Walkthrough(), last = w.cat.position, speed = Vec2.zero, push = Vec2.zero, worst: Float = 0
+                let watch: (Cat) -> Void = { let now = ($0.position - last) * 120; worst = max(worst, simd_distance(now - speed, push)); push = now - speed; speed = now; last = $0.position }
+                let end = w.flick(distance, toward: Float(k) * 15, every: watch)
+                w.wait(3, at: end, every: watch)
+                #expect(worst < 100, "a jolt of \(worst) points/s, \(distance) points toward \(k * 15) degrees")
             }
         }
     }
@@ -164,10 +244,11 @@ extension Cat {
         for start in [Vec2(200, 200), Vec2(900, 300), Vec2(500, 900)] {
             var w = Walkthrough(at: start)
             w.run(0.4) { lerp(start, Vec2(500, 500), $0 / 0.4) }
-            w.wait(1.2)
+            w.wait(2.9)
             #expect(abs(w.cat.gap(to: Vec2(500, 500)) - Cat.gap) < 0.5)
-            #expect(w.cat.position.x > 500 && abs(w.cat.position.y - 500) < 5, "to the right, as in the original")
-            #expect(abs(wrapDegrees(w.cat.heading - Cat.restHeading)) < 1)
+            // To the right as in the original, unless it came from the left.
+            #expect((w.cat.position.x > 500) == (start.x >= 500) && abs(w.cat.position.y - 500) < 5)
+            #expect(abs(wrapDegrees(w.cat.heading - (start.x >= 500 ? 135 : 45))) < 3)
             #expect(w.cat.dot < 0.02)
         }
     }
@@ -360,7 +441,7 @@ extension Cat {
         #expect(w.cat.clip == .wake, "then it stretches")
         w.wait(0.2, at: Vec2(725, 500))
         #expect(w.cat.gap(to: Vec2(725, 500)) > 1, "with its paws next to the pointer, not under it: \(w.cat.gap(to: Vec2(725, 500))) points")
-        w.wait(2.5, at: Vec2(725, 500))
+        w.wait(3.5, at: Vec2(725, 500))
         #expect(w.cat.clip == .sit || w.cat.clip == .idle)
     }
 

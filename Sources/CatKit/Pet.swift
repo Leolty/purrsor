@@ -25,14 +25,18 @@ public struct Pet: Identifiable, Equatable, Sendable {
         self.poses = poses; self.call = call; self.purr = purr
     }
 
-    public static func == (a: Pet, b: Pet) -> Bool { a.id == b.id }
+    public static func == (a: Pet, b: Pet) -> Bool { a.id == b.id && a.build == b.build && a.look == b.look }
+
+    /// Everything that decides how much room someone takes up.
+    struct Shape: Hashable { let id: String, build: Proportions }
+    var shape: Shape { Shape(id: id, build: build) }
 }
 
 /// How a character is painted. Colors are red, green and blue from 0 to 1, as they appear on the screen.
-public struct Look: Sendable {
+public struct Look: Equatable, Sendable {
     public enum Pattern: Float, Sendable { case plain, tabby }
 
-    public struct Eyes: Sendable {
+    public struct Eyes: Equatable, Sendable {
         /// The line around an open eye, and what is inside it. Without the latter the fur shows.
         public var ring: Vec3, inside: Vec3?
         /// The lines that closed, smiling and dizzy eyes are made of.
@@ -47,7 +51,7 @@ public struct Look: Sendable {
     }
 
     /// An area in another color, such as a white belly, a black nose or the tip of a tail.
-    public struct Patch: Sendable {
+    public struct Patch: Equatable, Sendable {
         public enum Part: Float, Sendable { case head, body, legs, tail }
         public var part: Part
         /// On the head and the body, an egg by its middle and its radii: forward, left, up. What is on the left is on the right as well.
@@ -97,4 +101,37 @@ extension Pet {
     public static let orange = Pet(id: "orange", name: "Orange cat", look: Look(
         fur: Vec3(0.922, 0.549, 0.200), pattern: .tabby, marks: Vec3(0.765, 0.380, 0.067), folds: Vec3(0.70, 0.33, 0.07),
         eyes: .init(ring: Vec3(0.98, 0.95, 0.84), inside: Vec3(repeating: 0.03), lines: Vec3(0.10, 0.045, 0.02), radius: 0.118)))
+}
+
+// MARK: - Reaching for the pointer
+
+extension Pet {
+    /// Where a paw is when it hits the pointer, in the character's own frame: on the ground in front of it, and with the arm stretched up beside the head.
+    func reach(_ swat: Clip) -> (low: Vec3, high: Vec3) {
+        func paw(_ p: Pose) -> Vec3 {
+            func at(_ c: Channel) -> Vec3 { Vec3(p.values[c.rawValue], p.values[c.rawValue + 1], p.values[c.rawValue + 2] + build.leg.z) }
+            return swat == .left ? at(.frontLeftF) : swat == .right ? at(.frontRightF) : (at(.frontLeftF) + at(.frontRightF)) / 2
+        }
+        return (paw(poses(swat, 0.5)) + Vec3(build.limb.w, 0, 0), paw(raised(swat)))
+    }
+
+    /// As when it lifts a paw to strike, but with the arm stretched up as far as it goes.
+    private func raised(_ swat: Clip) -> Pose {
+        var p = poses(swat, 0.27)
+        let up = p[.chestU] + 0.92
+        if swat != .right { p[.frontLeftF] = 0.5; p[.frontLeftL] = 0.70; p[.frontLeftU] = up }
+        if swat != .left { p[.frontRightF] = 0.5; p[.frontRightL] = -0.70; p[.frontRightU] = up }
+        p[.headPitch] += 8
+        return p
+    }
+
+    /// The same moments as in the swat itself: the paw goes up, comes down on the pointer, stays there for a blink, and the cat stands again.
+    func tap(_ swat: Clip, at u: Float) -> Pose {
+        let up = raised(swat)
+        var over = up
+        for c in [Channel.frontLeftU, .frontRightU] where up[c] > 0.6 { over[c] += 0.28 }
+        if u < 0.3 { return .mix(poses(swat, u), over, ramp(0, 0.2, u)) }
+        if u < 0.62 { return .mix(over, up, ramp(0.30, 0.42, u)) }
+        return .mix(up, poses(swat, 1), ramp(0.62, 1, u))
+    }
 }
