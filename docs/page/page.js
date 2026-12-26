@@ -274,7 +274,7 @@ for (const link of document.querySelectorAll('[data-download]')) link.addEventLi
 const words = {
   dot: ['A dot', 'This is exactly where you click. The cat waits beside it, never on it.'],
   target: ['A dot in a ring', 'There is something to click here, such as a link or a button.'],
-  beam: ['An I-beam', 'Here is text to select or edit. The cat keeps its size and its distance.'],
+  beam: ['A dot on an I-beam', 'Here is text to select or edit. The cat keeps its size and its distance.'],
   picture: ['The Mac’s own arrow', 'You can drag this edge. Any other shape your Mac has looks the way you know it, too.'],
   menu: ['A smaller cat', 'It makes room for the menu, and grows back when you have chosen something.'],
   typing: ['Nobody', 'You are typing, and both would be in the way. Move the mouse to bring them back.'],

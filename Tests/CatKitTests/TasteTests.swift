@@ -73,7 +73,7 @@ extension Taste {
 
     @Test(arguments: Taste.extremes) func stillHitsWhatIsClicked(taste: Taste) {
         for k in 0..<12 {
-            var w = Walkthrough(), closest = Float.infinity
+            var w = Walkthrough(), touch: ClosedRange<Float>?
             w.cat.pet = Pet.black.with(taste)
             w.wait(1.5)
             let end = w.flick(140, toward: Float(k) * 30)
@@ -81,10 +81,9 @@ extension Taste {
             w.cat.handle(.press(.left))
             w.cat.handle(.release)
             w.wait(0.5, at: end) { cat in
-                let paw = cat.frame.landmarks.frontLeft
-                closest = min(closest, simd_distance(cat.position + paw * cat.scale, end))
+                if cat.isStriking { touch = cat.touch(end, touch) }
             }
-            #expect(closest < 12, "toward \(k * 30) degrees the paw ends up \(closest) points away")
+            #expect(touch.map { $0.lowerBound > -19 && $0.lowerBound < 1 } ?? false, "toward \(k * 30) degrees it ends up \(touch.debugDescription) points away from the mark")
         }
     }
 
@@ -134,7 +133,7 @@ extension Taste {
             taste.pattern = pattern
             #expect(pet.with(taste).look.allPatches.count <= Look.mostPatches)
         }
-        for sound in [pet.call(1), pet.purr(1)] { #expect(sound.count > 1000 && sound.allSatisfy { $0.isFinite && abs($0) <= 1 }) }
+        for sound in [pet.call?(1) ?? Voice.meow(), pet.purr(1)] { #expect(sound.count > 1000 && sound.allSatisfy { $0.isFinite && abs($0) <= 1 }) }
     }
 
     @Test(arguments: Characters.everyone) func movesLikeSomeoneAlive(pet: Pet) {
@@ -194,6 +193,35 @@ extension Taste {
                     for y in 0..<h { edge = max(edge, alpha(0, y), alpha(w - 1, y)) }
                     #expect(edge < 40, "number \(i), \(pet.name): frame \(f) toward \(k * 45) degrees touches the edge, long: \(cat.isLong)")
                 }
+            }
+        }
+    }
+
+    @Test func everyoneFitsTheirFrameWhileTheyJumpAndReach() throws {
+        let renderer = try CatRenderer(), scale: Float = 16
+        for (i, pet) in Self.everyone.enumerated() {
+            for k in 0..<12 {
+                var w = Walkthrough(), n = 0
+                w.cat.pet = pet
+                w.cat.feel.chase = Feel.chases.upperBound
+                w.wait(0.3)
+                let look: (Cat) -> Void = { cat in
+                    n += 1
+                    guard cat.chase.lunge != nil && n % 4 == 0 || cat.clip.isSwat && n % 6 == 0 else { return }
+                    let box = cat.isLong ? cat.longBox : cat.box, w = Int(Float(box.width) * scale), h = Int(Float(box.height) * scale)
+                    let image = renderer.image(cat.frame, width: w, height: h, scale: scale, origin: Vec2(Float(-box.minX), Float(-box.minY)) * scale)!
+                    let d = image.dataProvider!.data! as Data, row = image.bytesPerRow
+                    var edge = 0
+                    func alpha(_ x: Int, _ y: Int) -> Int { Int(d[y * row + x * 4 + 3]) }
+                    for x in 0..<w { edge = max(edge, alpha(x, 0), alpha(x, h - 1)) }
+                    for y in 0..<h { edge = max(edge, alpha(0, y), alpha(w - 1, y)) }
+                    #expect(edge < 40, "number \(i), \(pet.name): \(cat.clip) toward \(k * 30) degrees touches the edge, long: \(cat.isLong), jump \(cat.chase.lunge?.progress ?? -9)")
+                }
+                let end = w.flick(900, toward: Float(k) * 30, every: look)
+                w.wait(0.25, at: end, every: look)
+                w.cat.handle(.press(k % 2 == 0 ? .left : .both))
+                w.cat.handle(.release)
+                w.wait(0.4, at: end, every: look)
             }
         }
     }

@@ -30,8 +30,12 @@ struct Walkthrough {
 }
 
 extension Cat {
-    /// Points between the edge of the red dot and the cat's outline. Negative when they touch.
+    /// Points between the edge of the dot and the cat's outline. Negative when they touch.
     func gap(to p: Vec2) -> Float { frame.silhouette.distance(to: (p - position) / scale) * scale - pointerWidth }
+    /// While its paw is down on what was clicked.
+    var isStriking: Bool { (0.45...0.6).contains(time(of: .left, .right, .both)) }
+    /// The gaps so far together with the one now.
+    func touch(_ p: Vec2, _ before: ClosedRange<Float>?) -> ClosedRange<Float> { let g = gap(to: p); return min(g, before?.lowerBound ?? g)...max(g, before?.upperBound ?? g) }
     /// How far it is through one of these animations, or 0.
     func time(of clips: Clip...) -> Float { clips.contains(clip) ? progress : 0 }
     func covers(_ p: Vec2) -> Bool { frame.silhouette.distance(to: (p - position) / scale) < 0 }
@@ -53,7 +57,7 @@ extension Cat {
         }
         let gaps = ([120, 250, 600, 1200, 2400, 5000] as [Float]).map { behind($0) }
         #expect(gaps[0] < 14 && gaps[1] < 20, "a slow one is followed closely, but the gaps were \(gaps)")
-        #expect(zip(gaps, gaps.dropFirst()).allSatisfy { $0 < $1 } && gaps[5] < 230, "nobody loses it out of sight: \(gaps)")
+        #expect(zip(gaps, gaps.dropFirst()).allSatisfy { $0 < $1 } && gaps[5] < 260, "nobody loses it out of sight: \(gaps)")
         #expect(behind(1600, chase: 0) < 50, "whoever prefers a cat close behind can have that")
     }
 
@@ -188,7 +192,7 @@ extension Cat {
         // Flick the mouse and click at once: it has to go on the way it is heading, not circle around to the usual side first.
         for k in 0..<24 {
             for pause in [Float(0.03), 0.12, 0.5] {
-                var w = Walkthrough(), nearest = Float.infinity, turned: Float = 0
+                var w = Walkthrough(), touch: ClosedRange<Float>?, closest = Float.infinity, turned: Float = 0
                 w.cat.feel.turn = 2
                 w.wait(0.5)
                 let end = w.flick(300, toward: Float(k) * 15)
@@ -197,10 +201,11 @@ extension Cat {
                 w.cat.handle(.release)
                 w.wait(0.4, at: end) { cat in
                     let paws = cat.frame.landmarks, hits = paw == .left ? paws.frontLeft : paw == .right ? paws.frontRight : (paws.frontLeft + paws.frontRight) / 2
-                    nearest = min(nearest, simd_distance(cat.position + hits * cat.scale, end))
+                    if cat.isStriking { touch = cat.touch(end, touch); closest = min(closest, simd_distance(cat.position + hits * cat.scale, end)) }
                     if cat.time(of: .left, .right, .both) > 0.2 { turned = max(turned, abs(wrapDegrees(cat.heading - Float(k) * 15))) }
                 }
-                #expect(nearest < 6, "the paw came as close as \(nearest) points at \(k * 15) degrees")
+                #expect(touch.map { $0.lowerBound > (pause < 0.3 ? -18 : -10) && $0.lowerBound < (paw == .both ? 5 : 1) } ?? false, "it touches the edge of the mark without going far below it, but \(touch.debugDescription) at \(k * 15) degrees after \(pause) s")
+                if pause > 0.1 { #expect(closest > w.cat.pointerWidth && closest < w.cat.pointerWidth + 12, "with a paw that stays visible, but its middle is \(closest) points away at \(k * 15) degrees") }
                 #expect(turned < 45, "it looked \(turned) degrees away from where it was going, \(k * 15) degrees")
                 w.wait(0.35, at: end)
                 #expect(w.cat.gap(to: end) > Cat.gap - 1.5, "and steps back again, but \(w.cat.gap(to: end)) at \(k * 15) degrees")
@@ -290,15 +295,53 @@ extension Cat {
 
     @Test func startsAndStopsWithoutAJerk() {
         // It may get going quickly, but gradually: what the eye notices is a sudden change of acceleration.
-        // At several thousand points per second, as in the longest of these, it takes more to be noticed.
+        // At several thousand points per second, as in the longest of these, it takes more to be noticed. A jump is a kick, and nothing else may be one.
         for distance in [30, 90, 300, 900] as [Float] {
             for k in 0..<24 {
                 var w = Walkthrough(), last = w.cat.position, speed = Vec2.zero, push = Vec2.zero, worst: Float = 0
-                let watch: (Cat) -> Void = { let now = ($0.position - last) * 120; worst = max(worst, simd_distance(now - speed, push)); push = now - speed; speed = now; last = $0.position }
+                let watch: (Cat) -> Void = { let now = ($0.position - last) * 120; worst = max(worst, $0.chase.lunge == nil ? simd_distance(now - speed, push) : 0); push = now - speed; speed = now; last = $0.position }
                 let end = w.flick(distance, toward: Float(k) * 15, every: watch)
                 w.wait(3, at: end, every: watch)
                 #expect(worst < (distance > 600 ? 180 : 100), "a jolt of \(worst) points/s, \(distance) points toward \(k * 15) degrees")
             }
+        }
+    }
+
+    /// When it ducked, was in the air and slid, in seconds since the pointer stopped, and how high it got.
+    private func jump(_ distance: Float, toward angle: Float, chase: Float = 1, size: Float = 1, calm: Bool = false) -> (air: Float, slide: Float, distance: Float, height: Float, sank: Float)? {
+        var w = Walkthrough(), air: Float = 0, slide: Float = 0, takeOff: Vec2?, landing = Vec2.zero, height: Float = 0, sank: Float = 0
+        w.cat.size = size; w.cat.feel.chase = chase; w.cat.calm = calm
+        w.wait(0.5)
+        let stands = w.cat.frame.pose[.chestU]
+        let watch: (Cat) -> Void = { cat in
+            guard let l = cat.chase.lunge else { return }
+            if l.progress < 0 { sank = max(sank, stands - cat.frame.pose[.chestU]) }
+            if l.progress >= 0, l.progress < 1 { air += 1 / 120; takeOff = takeOff ?? cat.position; landing = cat.position; height = max(height, cat.frame.pose[.shiftU]) }
+            if l.progress >= 1 { slide += 1 / 120 }
+        }
+        let end = w.flick(distance, toward: angle, every: watch)
+        w.wait(1, at: end, every: watch)
+        return takeOff.map { (air, slide, simd_distance($0, landing), height, sank) }
+    }
+
+    @Test(arguments: [Float(0.5), 1, 2]) func ducksJumpsAndOnlyThenBrakes(size: Float) {
+        for k in 0..<16 {
+            for distance in [350, 700] as [Float] {
+                guard let j = jump(distance, toward: Float(k) * 22.5, size: size) else { Issue.record("no jump after \(distance) points toward \(Float(k) * 22.5) degrees"); continue }
+                #expect(j.sank > 0.1, "it ducks first, but only by \(j.sank)")
+                #expect(j.air > 0.1 && j.air < 0.2 && j.height > 0.3, "\(j.air) s in the air, \(j.height) high")
+                #expect(j.distance > 25, "it jumps \(j.distance) points")
+                #expect(j.slide > 0.1, "and slides for \(j.slide) s")
+            }
+        }
+    }
+
+    @Test func doesNotJumpAtEverything() {
+        for k in 0..<8 {
+            let angle = Float(k) * 45
+            for distance in [15, 60, 110] as [Float] { #expect(jump(distance, toward: angle) == nil, "a short way is walked, \(distance) points toward \(angle)") }
+            #expect(jump(700, toward: angle, chase: 0) == nil, "not for whoever wants it close behind")
+            #expect(jump(700, toward: angle, calm: true) == nil, "not with reduced motion")
         }
     }
 
@@ -326,11 +369,15 @@ extension Cat {
     }
 
     @Test func movementIsSmooth() {
-        // A mouse reports 125 times a second, a display draws 120 times: some frames get two reports and some none.
-        var w = Walkthrough(), last = w.cat.position, steps: [Float] = []
-        w.run(1.2, every: { steps.append(simd_distance($0.position, last)); last = $0.position }) { t in Vec2(500 + 700 * (floor(t * 125) / 125), 500) }
-        let cruise = steps.suffix(60)
-        #expect(cruise.max()! / cruise.min()! < 1.35, "steps between frames should be even: \(cruise.min()!)...\(cruise.max()!)")
+        // A display draws 120 times a second, but a mouse may report 60, 125 or 1000 times: some frames get no report and some get two.
+        for speed in [500, 1100, 3500] as [Float] {
+            for reports in [60, 90, 125, 1000] as [Float] {
+                var w = Walkthrough(), last = w.cat.position, steps: [Float] = []
+                w.run(1.2, every: { steps.append(simd_distance($0.position, last)); last = $0.position; #expect($0.chase.lunge == nil, "nothing slowed down, so there is no reason to jump") }) { t in Vec2(500 + speed * (floor(t * reports) / reports), 500) }
+                let cruise = steps.suffix(60)
+                #expect(cruise.max()! / cruise.min()! < (reports > 60 ? 1.3 : 1.45), "steps between frames should be even: \(cruise.min()!)...\(cruise.max()!), \(speed) points a second with \(reports) reports")
+            }
+        }
     }
 
     @Test func sameResultAtAnyFrameRate() {
@@ -396,7 +443,8 @@ extension Cat {
                 #expect(w.cat.isDragging && w.cat.isHolding && w.cat.clip == .stretch)
                 w.run(0.7) { at(0.5 + $0) }
                 let paws = w.cat.frame.landmarks, middle = w.cat.position + (paws.frontLeft + paws.frontRight) / 2 * w.cat.scale
-                #expect(simd_distance(middle, at(1.2)) < 0.2 * w.cat.scale, "its paws are \(simd_distance(middle, at(1.2)) / w.cat.scale) units from what it holds, at \(speed) points per second toward \(Float(k) * 22.5) degrees")
+                // They hold it by its edge, or between them when it hangs above.
+                #expect(simd_distance(middle, at(1.2)) < 0.2 * w.cat.scale + w.cat.pointerWidth, "its paws are \(simd_distance(middle, at(1.2)) / w.cat.scale) units from what it holds, at \(speed) points per second toward \(Float(k) * 22.5) degrees")
                 if speed > 100 { #expect(abs(wrapDegrees(w.cat.heading - Float(k) * 22.5)) < 30, "and it comes after them, but looks toward \(w.cat.heading) at \(speed) toward \(Float(k) * 22.5)") }
                 w.cat.handle(.release)
                 w.wait(0.5, at: at(1.2))
@@ -448,14 +496,14 @@ extension Cat {
 
     @Test func leapsAtAClickBeforeItHasCaughtUp() {
         for k in 0..<16 {
-            var w = Walkthrough(), nearest = Float.infinity
+            var w = Walkthrough(), touch: ClosedRange<Float>?
             w.wait(0.5)
             let end = w.flick(700, toward: Float(k) * 22.5)
             let far = w.cat.gap(to: end)
             w.cat.handle(.press(.left))
             w.cat.handle(.release)
-            w.wait(0.25, at: end) { nearest = min(nearest, simd_distance($0.position + $0.frame.landmarks.frontLeft * $0.scale, end)) }
-            #expect(far > 20 && nearest < 10, "from \(far) points away it came as close as \(nearest), toward \(Float(k) * 22.5) degrees")
+            w.wait(0.25, at: end) { touch = $0.touch(end, touch) }
+            #expect(far > 20 && touch!.lowerBound < 1, "from \(far) points away it came as close as \(touch!.lowerBound), toward \(Float(k) * 22.5) degrees")
         }
     }
 

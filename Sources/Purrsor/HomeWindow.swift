@@ -57,6 +57,7 @@ import SwiftUI
         model.system.check()
         model.isOpen = true
         #if DEBUG
+        for kind in Voice.Kind.allCases { Rehearsal.extras["voice \(kind)"] = { [model] in model.preferences.voice = kind } }
         if Rehearsal.isOffstage { return pose() }
         #endif
         NSApp.setActivationPolicy(.regular)
@@ -158,7 +159,7 @@ private struct HomeView: View {
             switch model.page {
             case .playground: PlaygroundPage(stage: stage, preferences: model.preferences, tiles: model.tiles, playground: model.playground)
             case .look: LookPage(preferences: model.preferences, mirror: model.mirror, portraits: model.portraits)
-            case .settings: SettingsPage(preferences: model.preferences, system: model.system)
+            case .settings: SettingsPage(preferences: model.preferences, system: model.system, meow: stage.meow)
             }
             Spacer(minLength: 0)
         }

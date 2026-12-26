@@ -4,13 +4,13 @@ import simd
 
 /// The mark that is the pointer. A click lands exactly in its middle, and its shape says what a click would do. The cat is after it.
 ///
-/// It has the same pale outline as the cat, so that it can be seen on any background, and it is the same size next to a small cat and a large one. A light color gets a black edge as well, because it would be lost inside that outline.
+/// It has the same pale outline as the cat, so that it can be seen on any background, and it is the same size next to a small cat and a large one. A light color gets a black edge as well, because it would be lost inside that outline. It stays in the middle of every shape, and what is added to it is black.
 public struct Laser: Equatable {
     public enum Shape: Equatable, Sendable {
         case dot
         /// Over a link or a button: a dot in a ring.
         case target
-        /// Over text: an I-beam.
+        /// Over text: an I-beam with the dot as a bead on it.
         case beam
         /// One of the Mac's own shapes, such as a resize arrow, is shown in its place.
         case picture
@@ -24,6 +24,8 @@ public struct Laser: Equatable {
     private static let disc: CGFloat = 3.75, outline: CGFloat = 1.35, border: CGFloat = 0.9
     /// The dot in the ring, the middle of the ring's line, and that line's width.
     private static let bull: CGFloat = 3, ring: CGFloat = 5.6, line: CGFloat = 1.4
+    /// The bead on the I-beam.
+    private static let bead: CGFloat = 1.8
 
     /// How far it has turned into each of the other shapes, from 0 to 1.
     private var target = Spring(), beam = Spring(), picture = Spring()
@@ -95,6 +97,9 @@ public struct Laser: Equatable {
         let shape = CGMutablePath()
         shape.addRoundedRect(in: CGRect(x: -width / 2, y: -height / 2, width: width, height: height), cornerWidth: corner, cornerHeight: corner)
         let serif = mix(0, 7, max(0, text * 1.5 - 0.5)), foot: CGFloat = 1.7
+        // A light color stays visible in every shape: as the dot, the middle of the ring or a bead on the stem.
+        let core = mix(mix(Laser.disc, Laser.bull - border, ring), Laser.bead, text)
+        if border > 0 { shape.addEllipse(in: circle(core + border)) }
         if serif > width {
             for y in [-height / 2, height / 2 - foot] { shape.addRoundedRect(in: CGRect(x: -serif / 2, y: y, width: serif, height: foot), cornerWidth: foot / 2, cornerHeight: foot / 2) }
         }
@@ -116,12 +121,10 @@ public struct Laser: Equatable {
         c.addPath(shape)
         c.setFillColor(solid(ink))
         c.fillPath()
-        // What is inside the black edge. In the stem of an I-beam there is no room for it.
-        let core = CGRect(x: -width / 2, y: -height / 2, width: width, height: height).insetBy(dx: border, dy: border)
-        guard border > 0, !core.isNull, core.width > 0 else { return }
+        // What is inside the black edge.
+        guard border > 0 else { return }
         c.setFillColor(solid(color))
-        c.addPath(CGPath(roundedRect: core, cornerWidth: core.width / 2, cornerHeight: core.width / 2, transform: nil))
-        c.fillPath()
+        c.fillEllipse(in: circle(core))
     }
 
     /// Gives one of the Mac's own pointers the colors of the mark: what is black takes the color of the ink, and what is white takes the shade of the outline. Other colors stay as they are.

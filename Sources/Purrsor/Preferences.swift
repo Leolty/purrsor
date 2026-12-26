@@ -18,6 +18,7 @@ import simd
     private var tastes: [String: Taste] { didSet { store.set(try? JSONEncoder().encode(tastes), forKey: "tastes") } }
     @Published var size: Double { didSet { store.set(size, forKey: "size") } }
     @Published var sounds: Bool { didSet { store.set(sounds, forKey: "sounds") } }
+    @Published var voice: Voice.Kind { didSet { store.set(voice.rawValue, forKey: "voice") } }
     @Published var naps: Bool { didSet { store.set(naps, forKey: "naps") } }
     @Published var hidesWhileTyping: Bool { didSet { store.set(hidesWhileTyping, forKey: "hidesWhileTyping") } }
     @Published var yarn: Bool { didSet { store.set(yarn, forKey: "yarn") } }
@@ -35,6 +36,7 @@ import simd
         pet = character.with(changes[character.id] ?? Taste())
         size = (store.object(forKey: "size") as? Double).map { min(max($0, Self.sizes.lowerBound), Self.sizes.upperBound) } ?? 1
         sounds = store.object(forKey: "sounds") as? Bool ?? true
+        voice = store.string(forKey: "voice").flatMap(Voice.Kind.init) ?? .kitten
         naps = store.object(forKey: "naps") as? Bool ?? true
         hidesWhileTyping = store.object(forKey: "hidesWhileTyping") as? Bool ?? true
         yarn = store.bool(forKey: "yarn")

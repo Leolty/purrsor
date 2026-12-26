@@ -63,7 +63,7 @@ enum Gallery {
             for _ in 0..<4 { p += way * (120 + 420 * pull) * dt / 4; yarn.drag(to: p); yarn.step(dt / 4) }
             guard i >= 0 else { continue }
             let pose = Pet.black.hold(at: t, pull: pull, up: 0, steps: (fract(t * 7), 0.8 * (1 - 0.6 * pull)))
-            let paws = Camera.basis(heading: heading) * Pet.black.grip(pose), feet = hand - Vec2(paws.x, -paws.y) * 31
+            let paws = Camera.basis(heading: heading) * Pet.black.grip(pose), arm = Vec2(paws.x, -paws.y), feet = hand - arm * 31 - simd_normalize(arm) * Float(Laser().width(picture: 0))  // they hold it by its edge
             guard let c = CGContext.canvas(width: w, height: h), let cat = renderer.image(CatFrame(pose: pose, heading: heading, pet: .black), width: w, height: h, scale: scale, origin: feet * pixels) else { return }
             c.saveGState()
             c.scaleBy(x: CGFloat(pixels), y: CGFloat(pixels))

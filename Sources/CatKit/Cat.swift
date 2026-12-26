@@ -88,13 +88,13 @@ public struct Cat {
     private var facing = Spring(Cat.restHeading)
     private var zoom = Spring(1)
     private var berth = Berth.of(.black)
-    private var chase: Chase           // where the cat wants to stand
+    private(set) var chase: Chase           // where the cat wants to stand
     private var waits = (from: Clip.idle, to: Clip.idle, t: Float(1))  // the poses it waits in, before and now: a sleeping cat takes up other room than a standing one
     private var room: Float = 0        // free space that belongs to the pointer, in points
     private var pace: Float = 0       // the pointer's speed, smoothed
     private var lead = Vec2.zero       // how far ahead the cat has to be sent to be seen in the right place, in points
     private var leap = Spring2()       // how far it has jumped towards the pointer to swat at it, in cat units
-    private var stretch: Float = 0     // 0 when it swats at the ground, 1 when it taps something as high above it as its arm can reach
+    private(set) var stretch: Float = 0     // 0 when it swats at the ground, 1 when it taps something as high above it as its arm can reach
     private var goesHome = true        // the pointer has been quiet for a moment
     private var camp: Vec2             // where the pointer has been lately, give or take a few points
     private var quiet: Float = 0       // seconds since it left that place or was clicked
@@ -125,7 +125,7 @@ public struct Cat {
     private var shown = Clip.idle.pose(at: 0)
     private var fade = Pose.Storage.zero, fadeAge: Float = 1
     private var takes = 0             // counts actions, so that starting the same one again also counts as a change
-    private var composed: (Clip, Int, Bool, Bool) = (.idle, 0, false, false)
+    private var composed: (Clip, Int, Bool, Bool, Bool) = (.idle, 0, false, false, false)
     private var cues: [Cue] = []
 
     public init(at pointer: Vec2) {
@@ -316,7 +316,9 @@ public struct Cat {
         hang += (wanted - hang) * (dt > 0 ? 1 - exp(-dt * 16) : 1)
         hind = fract(hind + dt * (1.2 + 3 * saturate(pace / 700)))
         let paws = Camera.basis(heading: facing.x) * pet.grip(holding)
-        body.snap(to: pointer - Vec2(paws.x, -paws.y) * scale)
+        // Hanging from it, it has a paw on either side of the mark. Otherwise both are at the near edge, where they can be seen.
+        let arm = Vec2(paws.x, -paws.y), edge = arm / max(simd_length(arm), 0.01) * pointerWidth * (1 - hang)
+        body.snap(to: pointer - arm * scale - edge)
         chase.stay(at: (body.position - pointer) / scale)
         eagerness = 1
     }
@@ -343,6 +345,8 @@ public struct Cat {
         }
         eagerness = min(1, eagerness + dt / 0.6)
         shuffle(dt)
+        if !calm, action != .roll, chase.isTempted(situation) { chase.leap(from: (body.position - pointer + moved) / scale, speed: simd_length(body.velocity), situation) }
+        let wasInTheAir = chase.lunge.map { $0.progress < 1 } ?? false
         let omega = lerp(10, 45, ease(eagerness)), before = chase.spot * scale
         chase.step(dt, moved / scale, berth, situation)
         // At a steady speed the spring trails by 2 / omega seconds, so the cat is sent ahead by as much. A mouse reports unevenly, so this must not follow its speed too closely.
@@ -350,18 +354,26 @@ public struct Cat {
         let limit = simd_length(moved)
         if simd_length(goes) > limit { goes *= limit / simd_length(goes) }
         lead += (2 / omega / dt * goes - lead) * (1 - exp(-dt * 20))
-        body.step(to: pointer + chase.spot * scale + lead, omega: omega, dt: dt)
+        if chase.lunge == nil {
+            body.step(to: pointer + chase.spot * scale + lead, omega: omega, dt: dt)
+        } else {
+            let there = pointer + chase.spot * scale
+            body.velocity = (there - body.position) / dt
+            body.position = there
+            lead = .zero
+        }
 
         // How it moves depends on how fast it has to go. What counts as going at all depends on its size.
-        let v = body.velocity, last = speed, steps = simd_length(v) / size
+        let v = body.velocity, steps = simd_length(v) / size
         speed = simd_length(v)
         isMoving = steps > (isMoving ? 9 : still < 0.3 ? 22 : 34)  // shifting its weight to sit down is not a walk
         isRunning = isMoving && speed > (isRunning ? 340 : 430)
         stride += ((isRunning ? 1 : 0) - stride) * (1 - exp(-dt * 14))
         gait += (ramp(0, 90, steps) - gait) * (1 - exp(-dt * 18))
         rush += (ramp(600, 2400, speed) - rush) * (1 - exp(-dt * 12))
-        let slows = ramp(2000, 5500, (last - speed) / dt) * ramp(90, 260, speed) * (1 - ramp(200, 600, pace))
-        skid.step(to: calm ? 0 : slows, omega: slows > skid.x ? 45 : 13, zeta: 0.6, dt: dt)
+        let slides = chase.lunge.map { $0.progress >= 1 && $0.progress < 1.6 } ?? false
+        if wasInTheAir, slides { skid.snap(to: 1) }
+        skid.step(to: slides ? 1 : 0, omega: 15, zeta: 0.55, dt: dt)
         let ahead = pointer - body.position
         if goesHome {
             turn(to: chase.homeHeading, omega: 9, dt)
@@ -380,12 +392,12 @@ public struct Cat {
     /// What is above it, it taps with a raised arm. If it landed on it instead, its back would hide the very thing that was clicked.
     private mutating func pounce(_ dt: Float) {
         var goal = Vec2.zero
-        if let a = action, a.isSwat, !goesHome, !isHolding {
+        if let a = action, a.isSwat, !isHolding {
             if actionTime < 0.62 {
-                let (low, high) = pet.reach(a), view = Camera.basis(heading: facing.x), from = view * low, to = view * high, aim = (pointer - body.position) / scale
+                let (low, high) = pet.reach(a), view = Camera.basis(heading: facing.x), from = view * low, to = view * high, aim = (pointer - body.position) / scale + rim
                 let wanted: Float = clamp((-aim.y - from.y) / max(0.1, to.y - from.y), 0, 1)
                 stretch = actionTime * a.duration < 0.02 ? wanted : stretch + (wanted - stretch) * (1 - exp(-dt * 25))
-                let paw = lerp(from, to, stretch)
+                let paw = lerp(from, to, stretch) + view * pet.detour(stretch)
                 goal = aim - Vec2(paw.x, -paw.y)
                 let far = simd_length(goal), most = eagerness < 1 ? 2.8 : max(2.8, Cat.leaps / scale)
                 if far > most { goal *= most / far }
@@ -395,6 +407,12 @@ public struct Cat {
         }
         leap.step(to: goal, omega: isHolding ? 24 : goal == .zero ? 13 : 40, dt: dt)
         if goal == .zero, simd_length(leap.position) < 0.002, simd_length(leap.velocity) < 0.02 { leap.snap(to: .zero) }
+    }
+
+    /// Where a paw goes so that it touches the edge of the mark, seen from the middle of that, in cat units. The mark is always on top, so a paw in the middle of it would be hidden.
+    private var rim: Vec2 {
+        let from = body.position - pointer, far = simd_length(from)
+        return (far > 1 ? from / far : Vec2(1, 0)) * (pointerWidth / scale + 1.2 * pet.build.limb.w + 0.5 * pet.look.outline)
     }
 
     /// Turns the short way round. For an about-turn it goes past the viewer, not past its tail.
@@ -460,10 +478,12 @@ public struct Cat {
         if base == .walk, gait < 1 { target = .mix(pet.poses(.idle, 0), target, lerp(0.25, 1, gait)) }
         if base == .run, rush > 0 { target = .mix(pet.poses(.idle, 0), target, 1 + 0.2 * rush) }
         if !isHolding, abs(skid.x) > 0.001 { target = .mix(target, pet.skid(), skid.x) }
+        let leaps = chase.lunge.flatMap { $0.progress < 1 ? $0 : nil }
+        if let leaps { target = pet.lunge(at: leaps.progress, height: leaps.height) }
         // In a long leap the whole cat jumps, not just its paw.
         let isPartial = isHolding || isMoving && simd_length(leap.position) < 1
         if let a = action {
-            let top = stretch > 0 ? .mix(pet.poses(a, actionTime), pet.tap(a, at: actionTime), stretch) : pet.poses(a, actionTime)
+            let top = pet.swat(a, at: actionTime, up: a.isSwat ? stretch : 0)
             if isPartial, let weights = Cat.overlays[a] {
                 target.values += (top.values - target.values) * weights
                 for c in [Channel.happy, .dizzy, .ball] { target[c] = top[c] }
@@ -471,15 +491,15 @@ public struct Cat {
                 target = top
             }
         }
-        if composed != (base, takes, isMoving, isPartial && action != nil) {
-            composed = (base, takes, isMoving, isPartial && action != nil)
+        if composed != (base, takes, isMoving, isPartial && action != nil, leaps != nil) {
+            composed = (base, takes, isMoving, isPartial && action != nil, leaps != nil)
             fade = shown.values - target.values
             for c in [Channel.yaw, .pitch, .roll] { fade[c.rawValue] = wrapDegrees(fade[c.rawValue]) }
             for c in [Channel.happy, .dizzy, .ball] { fade[c.rawValue] = 0 }
             fadeAge = 0
         }
         fadeAge += dt
-        fade *= exp(-dt * 17)
+        fade *= exp(-dt * (leaps == nil ? 17 : 40))
         shown = Pose(values: target.values + fade)
         shown[.shiftU] += min(0.55, 0.045 * simd_length(leap.velocity))  // off the ground while it jumps
     }
@@ -501,8 +521,8 @@ public struct Cat {
 
     /// Room for the picture in any pose, in cat units from the ground point, with y pointing down.
     public var box: CGRect { berth.box }
-    /// The same for someone who is being stretched out as long as they get.
-    public var longBox: CGRect { berth.box.insetBy(dx: -1.25, dy: -0.35) }
+    /// The same for someone who jumps, or who is being stretched out as long as they get.
+    public var longBox: CGRect { let b = berth.box; return CGRect(x: b.minX - 1.25, y: b.minY - 0.8, width: b.width + 2.5, height: b.height + 1.15) }
     /// Whether they reach so far now that they need the larger box. The right side has to have room for the shadow.
     public var isLong: Bool {
         let outline = frame.silhouette, box = box

@@ -55,13 +55,13 @@ There is also a ball of yarn for your desktop that you can drag around, throw an
 
 ## Where am I pointing?
 
-**The dot is your pointer.** A click lands exactly in its middle, and its shape says what the click will do. The cat is only company. It runs behind the dot and waits beside it, never on it.
+**The dot is your pointer.** A click lands exactly in its middle. The dot itself is always there, and the black shape around it says what the click will do. The cat is only company. It runs behind the dot and waits beside it, and when you click, its paw comes down on the edge, so that you always see the spot you hit.
 
 <table>
   <tr>
     <td align="center" width="25%"><img src="docs/pictures/dot.png" width="72" alt="A yellow dot with a black edge"><br>Nothing special here</td>
     <td align="center" width="25%"><img src="docs/pictures/target.png" width="72" alt="A yellow dot in a black ring"><br>A link or a button</td>
-    <td align="center" width="25%"><img src="docs/pictures/beam.png" width="72" alt="A black I-beam"><br>Text to select or edit</td>
+    <td align="center" width="25%"><img src="docs/pictures/beam.png" width="72" alt="A yellow dot on a black I-beam"><br>Text to select or edit</td>
     <td align="center" width="25%"><img src="docs/pictures/arrow.png" width="72" alt="A black double arrow"><br>An edge to drag. Other special pointers look as usual, too</td>
   </tr>
 </table>
@@ -75,7 +75,7 @@ Whatever you read, scroll or cross on the way, only the dot changes. There are t
 
 <p align="center"><img src="docs/pictures/window.webp" width="720" alt="Purrsor's window. On the left an orange cat with white paws, on the right its colors and sliders for its size, eyes, ears, tail, body and outline."></p>
 
-Under **Look** you can change the cat's colors, pattern, eyes, ears, tail, body, outline and size, and the color of the dot. The one next to your pointer changes with every slider. Under **Settings** you decide how far the cat falls behind in a chase, how long it stretches, and how soon it turns to face you when you stop. All of these started out as the black cat:
+Under **Look** you can change the cat's colors, pattern, eyes, ears, tail, body, outline and size, and the color of the dot. The one next to your pointer changes with every slider. Under **Settings** you decide how far the cat falls behind in a chase, how long it stretches, how soon it turns to face you when you stop, and which of three voices it has. All of these started out as the black cat:
 
 <p align="center"><img src="docs/pictures/looks.webp" width="840" alt="Six cats: gray with stripes, white with a blue outline, black with white paws and a yellow outline, cream with brown paws, brown with stripes, and a sleeping orange one."></p>
 

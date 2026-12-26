@@ -72,6 +72,47 @@ struct Chase {
     /// How fast it strolls home, in cat units per second.
     static let stroll: Float = 3.2
 
+    /// The jump that ends a pursuit. As soon as a fast pointer slows down, the cat ducks, jumps, lands beside it and only then brakes.
+    struct Lunge {
+        /// How many seconds it ducks, and how many it slides after it has landed.
+        static let ducks: Float = 0.075, slides: Float = 0.18
+        /// Seconds since it began.
+        var age: Float = 0
+        /// How long it is in the air.
+        let flight: Float
+        /// How high it jumps and how far it slides, in cat units.
+        let height: Float
+        var slide: Float
+        /// How fast it was running, in points per second.
+        let speed: Float
+
+        /// From -1 to 0 while it ducks, to 1 while it is in the air, and to 2 while it slides.
+        var progress: Float {
+            if age < Lunge.ducks { return age / Lunge.ducks - 1 }
+            let t = age - Lunge.ducks
+            return t < flight ? t / flight : 1 + (t - flight) / Lunge.slides
+        }
+    }
+
+    /// The pointer's speed with hardly any smoothing, to notice at once when it slows down.
+    private struct Dash {
+        private(set) var now: Float = 0
+        var most: Float = 0
+        private var silence: Float = 0
+
+        /// Some mice report only every other frame, or less evenly than that. So a frame without a report means nothing, unless there are several of them.
+        mutating func step(_ dt: Float, _ points: Float) {
+            silence += dt
+            if points > 0 {
+                now += (points / silence - now) * (1 - exp(-silence * 30))
+                silence = 0
+            } else if silence > 0.035 {
+                now *= exp(-dt * 45)
+            }
+            most = max(now, most * exp(-dt * 2))
+        }
+    }
+
     /// Where the cat should be now.
     private(set) var spot: Vec2
     /// Where it is going to wait.
@@ -85,6 +126,9 @@ struct Chase {
     private var top: Float = 0         // how fast it has been running, in points per second
     private var peak: Float = 0        // how fast the pointer has been
     private var wasGoing = true
+    private(set) var lunge: Lunge?
+    private var dash = Dash()
+    private var ahead: Float = 0       // how far a fast pointer gets, in points
 
     init(_ berth: Berth, _ now: Situation) {
         home = .zero
@@ -100,7 +144,7 @@ struct Chase {
     var homeHeading: Float { side > 0 ? Cat.restHeading : 180 - Cat.restHeading }
 
     /// Stays where it is and lets the pointer go.
-    mutating func stay(at p: Vec2) { spot = p; orbit = 0; pull = 0; late = 0; top = 0; peak = 0; wasGoing = false }
+    mutating func stay(at p: Vec2) { spot = p; orbit = 0; pull = 0; late = 0; top = 0; peak = 0; wasGoing = false; lunge = nil; dash = Dash(); ahead = 0 }
 
     private static func bearing(_ d: Vec2) -> Float { degrees(atan2(-d.y, d.x)) }
     /// The direction at an angle that counts from the side where the cat waits.
@@ -140,16 +184,64 @@ struct Chase {
     /// How far ahead a fast pointer gets, in points. As soon as it slows down, the cat sees its chance and closes in.
     private mutating func lead(_ dt: Float, _ now: Situation) -> Float {
         peak = max(now.pace, peak * exp(-dt * 2))
-        return now.feel.lead(at: now.pace) * ramp(0.4, 0.95, now.pace / max(peak, 1))
+        let wanted = now.feel.lead(at: now.pace) * ramp(0.25, 0.72, now.pace / max(peak, 1))
+        ahead += (wanted - ahead) * (1 - exp(-dt * (wanted > ahead ? 14 : 60)))  // the reports of a mouse are uneven, and this must not be
+        return ahead
+    }
+
+    /// Whether this is the moment to jump: the pointer was fast, it is slowing down, and it is out of reach.
+    func isTempted(_ now: Situation) -> Bool {
+        guard lunge == nil, !now.goesHome, now.feel.chase > 0.15, pull > 0.3, dash.most > 500, dash.now < 0.7 * dash.most else { return false }
+        return (simd_length(spot) - now.stance(now.heading).wideRoom(-spot, now.margin)) * now.scale > max(34, 0.9 * now.scale)
+    }
+
+    /// Begins a jump from where the cat is, at the speed it has.
+    mutating func leap(from p: Vec2, speed: Float, _ now: Situation) {
+        spot = p
+        let away = max(0, simd_length(p) - now.stance(now.heading).wideRoom(-p, now.margin))
+        lunge = Lunge(flight: clamp(away * now.scale / 1100, 0.12, 0.17), height: clamp(0.17 * away, 0.4, 0.95), slide: clamp(0.16 * away, 0.4, 1), speed: speed)
+        dash.most = dash.now
+        top = 0
+    }
+
+    /// One frame of that jump. Wherever the pointer goes meanwhile, it comes down beside it.
+    private mutating func fly(_ dt: Float, _ here: Stance, _ now: Situation) {
+        guard var l = lunge else { return }
+        l.age += dt
+        let u = l.progress, far = simd_length(spot), enough = here.wideRoom(-spot, now.margin), lands = enough + l.slide
+        if u < 0 {
+            // It stops short to gather its strength.
+            spot *= max(min(far, lands), far - l.speed * (1 - 0.88 * ease(min(1, (u + 1) * 1.7))) * dt / now.scale) / far
+        } else if u < 1 {
+            let left = max(dt, Lunge.ducks + l.flight - l.age + dt), step = (lands / far - 1) * spot * (dt / left), most = 2800 * dt / now.scale
+            spot += step * min(1, most / max(simd_length(step), 1e-4))
+        } else {
+            // It slides from wherever its feet came down, which is seldom exactly the right place.
+            if l.age - dt < Lunge.ducks + l.flight { l.slide = clamp(far - enough, 0, l.slide + 1) }
+            let slides = pow(1 - min(1, u - 1), 2) * l.slide
+            // If the pointer is off again, so is the cat.
+            if far > enough + slides + 0.3 { lunge = nil; pull = 1; return }
+            spot *= (enough + slides) / far
+        }
+        lunge = u < 2 ? l : nil
     }
 
     /// Moves on by one frame, in which the pointer has moved by `moved` cat units.
     mutating func step(_ dt: Float, _ moved: Vec2, _ berth: Berth, _ now: Situation) {
         // It stays where it is while the pointer moves on ...
         spot -= moved
+        dash.step(dt, simd_length(moved) * now.scale)
         if simd_length(spot) < 0.01 { spot = Vec2(0, -0.01) }
         findHome(berth, now)
         wasGoing = now.goesHome
+
+        if lunge != nil {
+            _ = lead(dt, now)
+            let here = now.stance(now.heading)
+            fly(dt, here, now)
+            spot = now.inside(spot, here)
+            return
+        }
 
         let here = now.stance(now.heading), isSlow: Float = 1 - ramp(70, 300, now.pace)
         /// How far from the pointer the cat has to stand in direction `d` from there. On the move its legs need more room.

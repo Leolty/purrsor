@@ -317,7 +317,7 @@ struct Letter: NSViewRepresentable {
         style.lineSpacing = 3
         style.paragraphSpacing = 7
         let plain: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor(Style.ink), .paragraphStyle: style]
-        let text = NSMutableAttributedString(string: "Over words like these, the dot turns into an I-beam. Select a few: your cat only grabs things.\nOver ", attributes: plain)
+        let text = NSMutableAttributedString(string: "Over words like these, the dot sits on an I-beam. Select a few: your cat only grabs things.\nOver ", attributes: plain)
         text.append(NSAttributedString(string: "a link", attributes: plain.merging([.link: "purrsor:nowhere"]) { $1 }))
         text.append(NSAttributedString(string: " it gets a ring. " + (clicks == 0 ? "This one leads nowhere." : clicks == 1 ? "You have clicked it once." : "You have clicked it \(clicks) times."), attributes: plain))
         if view.string != text.string { view.textStorage?.setAttributedString(text) }

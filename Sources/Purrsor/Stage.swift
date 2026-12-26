@@ -178,7 +178,7 @@ import QuartzCore
 
     private func applyPreferences() {
         dress()
-        sounds.pet = preferences.pet
+        sounds.use(preferences.pet, preferences.voice) { [weak self] in self?.meow() }
         cat.size = Float(preferences.size)
         cat.naps = preferences.naps
         cat.feel = preferences.feel
@@ -423,6 +423,9 @@ import QuartzCore
         cat.handle(on ? .press(.left) : .release)
     }
     #endif
+
+    /// Lets its voice be heard, even while the normal pointer is shown.
+    func meow() { if pauses.isEmpty { perform(.meow) } else { sounds.play(.meow) } }
 
     /// Plays one of the cat's animations, for the home window.
     func perform(_ clip: Clip) {

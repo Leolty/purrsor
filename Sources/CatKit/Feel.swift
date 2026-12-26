@@ -14,7 +14,7 @@ public struct Feel: Codable, Hashable, Sendable {
     public static let chases: ClosedRange<Float> = 0...2, stretches: ClosedRange<Float> = 0...2, turns: ClosedRange<Float> = 0.2...2
 
     /// How many points a pointer of some speed gets ahead of the cat. A slow one doesn't get away at all, and nobody loses it out of sight.
-    func lead(at pace: Float) -> Float { chase * 210 * (1 - exp(-max(0, pace - 260) / 1100)) }
+    func lead(at pace: Float) -> Float { chase * 250 * (1 - exp(-max(0, pace - 260) / 1100)) }
 }
 
 // MARK: - Holding on and stopping
@@ -53,7 +53,21 @@ extension Pet {
         return (at(.frontLeftF) + at(.frontRightF)) / 2 + Vec3(build.limb.w, 0, 0)
     }
 
-    /// Digs its paws in to stop after a run.
+    /// Jumps at the pointer. From -1 to 0 it ducks, and from 0 to 1 it is in the air.
+    func lunge(at u: Float, height: Float) -> Pose {
+        let stands = poses(.idle, 0)
+        func pose(_ changes: KeyValuePairs<Channel, Float>) -> Pose { var p = stands; for (c, v) in changes { p[c] += v }; return p }
+        let ducks = pose([.pelvisF: 0.02, .pelvisU: -0.27, .chestF: -0.06, .chestU: -0.30, .headF: 0.02, .headU: -0.46, .headPitch: 5, .hindLeftF: 0.20, .hindRightF: 0.12, .frontLeftF: 0.02, .frontRightF: 0.12, .tailRoot: 38, .tailTip: 60])
+        if u < 0 { return .mix(stands, ducks, ease(min(1, (u + 1) * 1.6))) }
+        let takesOff = pose([.pelvisF: 0.02, .pelvisU: -0.10, .chestF: 0.12, .chestU: 0.26, .headF: 0.12, .headU: 0.22, .headPitch: 8, .frontLeftF: 0.42, .frontRightF: 0.30, .frontLeftU: 0.62, .frontRightU: 0.50, .hindLeftF: -0.42, .hindRightF: -0.30, .tailRoot: 30, .tailTip: 60, .earSpread: 14])
+        let flies = pose([.pelvisF: -0.14, .pelvisU: 0.02, .chestF: 0.20, .chestU: 0.06, .headF: 0.26, .headU: -0.04, .headPitch: 6, .frontLeftF: 0.76, .frontRightF: 0.68, .frontLeftU: 0.50, .frontRightU: 0.42, .hindLeftF: -0.66, .hindRightF: -0.56, .hindLeftU: 0.26, .hindRightU: 0.36, .tailRoot: 40, .tailTip: 84, .earSpread: 18])
+        let lands = pose([.pelvisF: 0.02, .pelvisU: 0.12, .chestF: 0.08, .chestU: -0.16, .headF: 0.14, .headU: -0.30, .headPitch: -4, .frontLeftF: 0.40, .frontRightF: 0.48, .hindLeftF: 0.10, .hindRightF: 0.20, .hindLeftU: 0.34, .hindRightU: 0.26, .tailRoot: -14, .tailTip: 10, .earSpread: 10])
+        var p = u < 0.55 ? Pose.mix(.mix(ducks, takesOff, ramp(0, 0.28, u)), flies, ease(ramp(0.22, 0.55, u))) : .mix(flies, lands, ease(ramp(0.6, 1, u)))
+        p[.shiftU] += height * 4 * u * (1 - u)
+        return p
+    }
+
+    /// Digs its paws in to stop after that.
     func skid() -> Pose {
         var p = poses(.idle, 0)
         for (c, v) in [(Channel.pelvisF, 0.10), (.pelvisU, -0.19), (.chestF, -0.13), (.chestU, 0.01), (.headF, -0.15), (.headU, 0.02), (.headPitch, 9), (.earSpread, 12), (.frontLeftF, 0.17), (.frontRightF, 0.24), (.hindLeftF, 0.36), (.hindRightF, 0.46), (.tailRoot, -20), (.tailTip, -26)] as [(Channel, Float)] { p[c] += v }

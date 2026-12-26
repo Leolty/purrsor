@@ -14,6 +14,7 @@ import UniformTypeIdentifiers
 struct SettingsPage: View {
     @ObservedObject var preferences: Preferences
     @ObservedObject var system: SystemState
+    let meow: () -> Void
 
     var body: some View {
         VStack(spacing: 18) {
@@ -54,8 +55,14 @@ struct SettingsPage: View {
                 toggle("Naps", "Sits down after three quiet seconds, then falls asleep.", $preferences.naps)
                 line
                 toggle("Sounds", "A meow when the volume changes, a purr when you shake the mouse gently.", $preferences.sounds)
-                line
-                toggle("Ball of yarn", "Lies on your desktop, to be dragged and batted around.", $preferences.yarn)
+                if preferences.sounds, preferences.pet.call == nil {
+                    line
+                    item("Voice", "Choose one to hear it.") {
+                        Button { meow() } label: { Image(systemName: "speaker.wave.2.fill").opacity(0.6) }.buttonStyle(.plain).help("Hear it again")
+                        Picker("Voice", selection: $preferences.voice) { ForEach(Voice.Kind.allCases, id: \.self) { Text($0.title).tag($0) } }
+                            .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    }
+                }
             }
             .padding(.vertical, 6).card()
 
@@ -64,6 +71,8 @@ struct SettingsPage: View {
                     toggle("Open at login", "Starts quietly, without this window.", Binding(get: { system.opensAtLogin }, set: { LoginItem.isOn = $0; system.check() }))
                     line
                     item("Shortcut", "Switches between the cat and your normal pointer, from anywhere.") { Text("⌃⌥⌘P").font(.system(size: 13, weight: .medium)) }
+                    line
+                    toggle("Ball of yarn", "Lies on your desktop, to be dragged and batted around.", $preferences.yarn)
                 }
                 .padding(.vertical, 6).card()
                 apps

@@ -15,12 +15,14 @@ public struct Pet: Identifiable, Hashable, Sendable {
     public var poses: @Sendable (Clip, Float) -> Pose
     /// What it says when the volume changes, in capital letters.
     public var word: String
-    /// How that sounds, and how it sounds when it is stroked, as samples. Another seed gives a slightly different sound.
-    public var call: @Sendable (_ seed: UInt64) -> [Float], purr: @Sendable (_ seed: UInt64) -> [Float]
+    /// How that sounds, as samples. Another seed gives a slightly different sound. Without this it meows, in the voice that was chosen in the settings.
+    public var call: (@Sendable (_ seed: UInt64) -> [Float])?
+    /// How it sounds when it is stroked.
+    public var purr: @Sendable (_ seed: UInt64) -> [Float]
 
     public init(id: String, name: String, look: Look, build: Proportions = .standard, word: String = "MEOW!",
                 poses: @escaping @Sendable (Clip, Float) -> Pose = { $0.pose(at: $1) },
-                call: @escaping @Sendable (UInt64) -> [Float] = { Voice.meow(seed: $0) }, purr: @escaping @Sendable (UInt64) -> [Float] = { Voice.purr(seed: $0) }) {
+                call: (@Sendable (UInt64) -> [Float])? = nil, purr: @escaping @Sendable (UInt64) -> [Float] = { Voice.purr(seed: $0) }) {
         self.id = id; self.name = name; self.look = look; self.build = build; self.word = word
         self.poses = poses; self.call = call; self.purr = purr
     }
@@ -114,7 +116,7 @@ extension Pet {
             func at(_ c: Channel) -> Vec3 { Vec3(p.values[c.rawValue], p.values[c.rawValue + 1], p.values[c.rawValue + 2] + build.leg.z) }
             return swat == .left ? at(.frontLeftF) : swat == .right ? at(.frontRightF) : (at(.frontLeftF) + at(.frontRightF)) / 2
         }
-        return (paw(poses(swat, 0.5)) + Vec3(build.limb.w, 0, 0), paw(raised(swat)))
+        return (paw(poses(swat, 0.5)), paw(raised(swat)))
     }
 
     /// As when it lifts a paw to strike, but with the arm stretched up as far as it goes.
@@ -124,6 +126,21 @@ extension Pet {
         if swat != .right { p[.frontLeftF] = 0.5; p[.frontLeftL] = 0.70; p[.frontLeftU] = up }
         if swat != .left { p[.frontRightF] = 0.5; p[.frontRightL] = -0.70; p[.frontRightU] = up }
         p[.headPitch] += 8
+        return p
+    }
+
+    /// How far a half raised arm goes around the head instead of past its cheek, in the character's own frame. `up` is 0 for the ground and 1 for as high as it goes.
+    func detour(_ up: Float) -> Vec3 { Vec3(0.55, 0, 0.15) * (4 * up * (1 - up)) }
+
+    /// A swat at something that is `up` above the ground.
+    func swat(_ swat: Clip, at u: Float, up: Float) -> Pose {
+        guard up > 0 else { return poses(swat, u) }
+        var p = Pose.mix(poses(swat, u), tap(swat, at: u), up)
+        let more = detour(up) * ramp(0.2, 0.4, u) * (1 - ramp(0.62, 0.9, u))
+        for (paw, other) in [(Channel.frontLeftF, Clip.right), (.frontRightF, .left)] where swat != other {
+            p.values[paw.rawValue] += more.x
+            p.values[paw.rawValue + 2] += more.z
+        }
         return p
     }
 

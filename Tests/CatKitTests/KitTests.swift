@@ -1,7 +1,9 @@
+import AVFoundation
 import CoreGraphics
 import Foundation
 import Metal
 import simd
+import SoundAnalysis
 import Testing
 @testable import CatKit
 
@@ -77,39 +79,51 @@ import Testing
 }
 
 @Suite struct Sounds {
-    /// The pitch around a moment, from how well the sound matches itself a little later.
-    func pitch(of x: [Float], at moment: Double) -> Double {
-        let start = Int(Double(x.count) * moment), lags = Array(40...130)
-        var match: [Float] = []
-        for lag in lags {
-            var sum: Float = 0
-            for i in start..<start + 1200 { sum += x[i] * x[i + lag] }
-            match.append(sum)
-        }
-        // The first strong match: later ones are whole multiples of the same period.
-        let strong: Float = 0.85 * match.max()!
-        for i in 1..<match.count - 1 where match[i] > strong && match[i] >= match[i - 1] && match[i] >= match[i + 1] {
-            return Double(Voice.sampleRate) / Double(lags[i])
-        }
-        return 0
+    @Test(arguments: Voice.Kind.allCases) func meowIsShortAndNotTooLoud(kind: Voice.Kind) {
+        let x = Voice.meow(kind, seed: 3), seconds = Double(x.count) / Double(Voice.sampleRate)
+        #expect(seconds > 0.45 && seconds < 0.95)
+        #expect(x.map(abs).max()! <= 0.81)
     }
 
-    @Test func meowRisesThenFalls() {
-        let x = Voice.meow(seed: 3), seconds = Double(x.count) / Double(Voice.sampleRate)
-        #expect(seconds > 0.5 && seconds < 0.8)
-        let loudest = x.map(abs).max()!
-        #expect(loudest <= 0.81)
-        let start = pitch(of: x, at: 0.08), top = pitch(of: x, at: 0.30), end = pitch(of: x, at: 0.85)
-        #expect(top > start * 1.15, "\(start) \(top)")
-        #expect(top > end * 1.25, "\(top) \(end)")
-        #expect(top > 600 && top < 1000)
+    /// What macOS hears in a sound, with half a second of silence around it, and how sure it is.
+    private func heard(_ x: [Float]) throws -> [String: Double] {
+        final class Ear: NSObject, SNResultsObserving {
+            var best: [String: Double] = [:]
+            func request(_ request: SNRequest, didProduce result: SNResult) {
+                for c in (result as? SNClassificationResult)?.classifications ?? [] { best[c.identifier] = max(best[c.identifier] ?? 0, c.confidence) }
+            }
+        }
+        let quiet = [Float](repeating: 0, count: Voice.sampleRate / 2), all = quiet + x + quiet
+        let format = AVAudioFormat(standardFormatWithSampleRate: Double(Voice.sampleRate), channels: 1)!, buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(all.count))!
+        buffer.frameLength = buffer.frameCapacity
+        for i in all.indices { buffer.floatChannelData![0][i] = all[i] }
+        let request = try SNClassifySoundRequest(classifierIdentifier: .version1), ear = Ear(), analyzer = SNAudioStreamAnalyzer(format: format)
+        request.windowDuration = CMTime(seconds: 1, preferredTimescale: 48_000)
+        request.overlapFactor = 0.75
+        try analyzer.add(request, withObserver: ear)
+        analyzer.analyze(buffer, atAudioFramePosition: 0)
+        analyzer.completeAnalysis()
+        return ear.best
+    }
+
+    /// The app plays these four seeds.
+    @Test(arguments: Voice.Kind.allCases) func soundsLikeACat(kind: Voice.Kind) throws {
+        for seed in 1...4 as ClosedRange<UInt64> {
+            let all = try heard(Voice.meow(kind, seed: seed)), other = all.filter { !$0.key.hasPrefix("cat") }.max { $0.value < $1.value }
+            #expect(all["cat_meow"] ?? 0 > 0.9, "\(kind) \(seed) sounds like \(other?.key ?? "nothing")")
+            #expect(other?.value ?? 0 < 0.6, "\(kind) \(seed) sounds a bit like \(other?.key ?? "nothing") as well")
+        }
+    }
+
+    @Test func purrsLikeACat() throws {
+        let all = try heard(Voice.purr()), top = all.max { $0.value < $1.value }?.key ?? "nothing"
+        #expect(all["cat_purr"] ?? 0 > 0.7, "sounds like \(top)")
     }
 
     @Test func soundsEndInSilence() {
-        for x in [Voice.meow(), Voice.purr()] {
-            let first = abs(x.first!), last = abs(x.last!)
-            #expect(first < 0.01)
-            #expect(last < 0.01)
+        for x in Voice.Kind.allCases.map({ Voice.meow($0) }) + [Voice.purr()] {
+            #expect(abs(x.first!) < 0.01)
+            #expect(abs(x.last!) < 0.01)
         }
     }
 
@@ -181,7 +195,7 @@ import Testing
         let d = c.makeImage()!.dataProvider!.data! as Data, row = c.bytesPerRow
         func at(_ x: Int, _ y: Int) -> (r: Int, g: Int, b: Int, a: Int) { let i = y * row + x * 4; return (Int(d[i + 2]), Int(d[i + 1]), Int(d[i]), Int(d[i + 3])) }
         func isClose(_ p: (r: Int, g: Int, b: Int, a: Int), _ c: Vec3) -> Bool { p.a == 255 && simd_reduce_max(simd_abs(Vec3(Float(p.r), Float(p.g), Float(p.b)) / 255 - c)) < 0.02 }
-        #expect(isClose(at(48, 48), shape == .beam ? laser.ink : color), "its color is where a click lands")
+        #expect(isClose(at(48, 48), color), "its color is where a click lands, whatever the shape")
         for y in 0..<96 { for x in 0..<48 { #expect(abs(at(x, y).a - at(95 - x, y).a) < 12, "the same on both sides") } }
         for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
             // On the way out from the middle, the last solid color is the pale outline.
