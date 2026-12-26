@@ -1,10 +1,11 @@
 import CatKit
 import Combine
 import Foundation
+import simd
 
 /// What the person has chosen. Changes are saved at once.
 @MainActor final class Preferences: ObservableObject {
-    /// When the red dot marks the pointer. `automatic` shows it only while the cat isn't beside the pointer.
+    /// When the dot marks the pointer. `automatic` shows it only while the cat isn't beside the pointer.
     enum Dot: String { case always, automatic, never }
 
     static let sizes: ClosedRange<Double> = 0.5...2
@@ -21,6 +22,9 @@ import Foundation
     @Published var hidesWhileTyping: Bool { didSet { store.set(hidesWhileTyping, forKey: "hidesWhileTyping") } }
     @Published var yarn: Bool { didSet { store.set(yarn, forKey: "yarn") } }
     @Published var dot: Dot { didSet { store.set(dot.rawValue, forKey: "dot") } }
+    @Published var dotColor: Vec3 { didSet { store.set([dotColor.x, dotColor.y, dotColor.z], forKey: "dotColor") } }
+    /// How the cat chases, stretches and turns.
+    @Published var feel: Feel { didSet { store.set(try? JSONEncoder().encode(feel), forKey: "feel") } }
     /// Apps in which the normal pointer is used.
     @Published var pausedApps: Set<String> { didSet { store.set(pausedApps.sorted(), forKey: "pausedApps") } }
 
@@ -35,6 +39,8 @@ import Foundation
         hidesWhileTyping = store.object(forKey: "hidesWhileTyping") as? Bool ?? true
         yarn = store.bool(forKey: "yarn")
         dot = store.string(forKey: "dot").flatMap(Dot.init) ?? .always
+        dotColor = (store.array(forKey: "dotColor") as? [Float]).flatMap { $0.count == 3 ? Vec3($0) : nil } ?? Laser.amber
+        feel = store.data(forKey: "feel").flatMap { try? JSONDecoder().decode(Feel.self, from: $0) } ?? Feel()
         pausedApps = Set(store.stringArray(forKey: "pausedApps") ?? [])
     }
 

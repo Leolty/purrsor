@@ -20,7 +20,7 @@ import QuartzCore
         var opacity: Float
         var pointer: CGPoint
         var laser: Laser, laserSize: CGFloat, laserOpacity: Float
-        /// The shape that takes the place of the red dot, if there is one.
+        /// The shape that takes the place of the dot, if there is one.
         var picture: SystemPointer.Picture?
     }
 

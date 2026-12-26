@@ -99,6 +99,8 @@ final class SystemPointer: @unchecked Sendable {
     }
 
     private(set) var look = Look.arrow
+    /// What the Mac's black shapes are drawn with.
+    var ink = Laser().ink { didSet { if ink != oldValue { lastSeed = -1 } } }
     /// How large the person wants their pointer, from the Mac's accessibility settings. 1 is normal.
     private(set) var size: CGFloat = 1
     private var lastSeed: Int32 = -1, lastLook: CFTimeInterval = 0, lastSize: CFTimeInterval = 0
@@ -145,7 +147,7 @@ final class SystemPointer: @unchecked Sendable {
         guard size.width < 256, let own = image.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: AffineTransform(scale: scale * self.size)]) else { return .arrow }
         let columns = (0..<Self.side).filter { x in (0..<Self.side).contains { mask[$0 * Self.side + x] > 90 } }.map { CGFloat($0) / CGFloat(Self.side) * size.width }
         let width = max((columns.last ?? 0) + size.width / CGFloat(Self.side) - cursor.hotSpot.x, cursor.hotSpot.x - (columns.first ?? 0))
-        return .picture(Picture(image: Laser.tinted(own) ?? own, size: size, hotSpot: cursor.hotSpot, width: min(width, 24)))
+        return .picture(Picture(image: Laser.tinted(own, ink) ?? own, size: size, hotSpot: cursor.hotSpot, width: min(width, 24)))
     }
 
     private static let side = 24

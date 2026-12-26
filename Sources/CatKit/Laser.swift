@@ -1,9 +1,10 @@
 import CoreGraphics
 import Foundation
+import simd
 
-/// The red mark that is the pointer. A click lands exactly in its middle, and its shape says what a click would do. The cat is after it.
+/// The mark that is the pointer. A click lands exactly in its middle, and its shape says what a click would do. The cat is after it.
 ///
-/// It has the same pale outline as the cat, so that it can be seen on any background, and it is the same size next to a small cat and a large one.
+/// It has the same pale outline as the cat, so that it can be seen on any background, and it is the same size next to a small cat and a large one. A light color gets a black edge as well, because it would be lost inside that outline.
 public struct Laser: Equatable {
     public enum Shape: Equatable, Sendable {
         case dot
@@ -15,20 +16,28 @@ public struct Laser: Equatable {
         case picture
     }
 
-    /// Radius of the dot with its outline, in points.
-    public static let radius: CGFloat = 5.1
+    /// The color of the cat's eyes and of the yarn.
+    public static let amber = Vec3(0.95, 0.70, 0.20)
     /// Everything drawn stays within this distance of the middle.
     public static let reach: CGFloat = 11
 
-    private static let red: [CGFloat] = [1, 0.16, 0.13]
-    private static let disc: CGFloat = 3.75, outline: CGFloat = 1.35
+    private static let disc: CGFloat = 3.75, outline: CGFloat = 1.35, border: CGFloat = 0.9
     /// The dot in the ring, the middle of the ring's line, and that line's width.
     private static let bull: CGFloat = 3, ring: CGFloat = 5.6, line: CGFloat = 1.4
 
     /// How far it has turned into each of the other shapes, from 0 to 1.
     private var target = Spring(), beam = Spring(), picture = Spring()
 
-    public init() {}
+    public var color: Vec3
+    public init(_ color: Vec3 = Laser.amber) { self.color = color }
+
+    /// How much of a black edge the color needs, from 0 to 1.
+    private var edge: Float {
+        let linear = Vec3(pow(color.x, 2.2), pow(color.y, 2.2), pow(color.z, 2.2))
+        return ramp(0.30, 0.38, simd_dot(linear, Vec3(0.2126, 0.7152, 0.0722)))
+    }
+    /// For everything that has to stand out from the outline by itself: the ring, the I-beam and the Mac's own shapes. It is the color, or black instead of a light one.
+    public var ink: Vec3 { simd_mix(color, Vec3(repeating: 0.043), Vec3(repeating: edge)) }
 
     /// How far it has turned into a shape, from 0 to 1.
     public subscript(shape: Shape) -> Float {
@@ -43,8 +52,8 @@ public struct Laser: Equatable {
     /// How much room the mark takes up on either side of its middle, in points.
     /// - Parameter picture: the same for the Mac's own shape, if one is shown.
     public func width(picture: CGFloat) -> CGFloat {
-        let ringed = Laser.ring + Laser.line / 2 + Laser.outline
-        return max(Laser.radius + (ringed - Laser.radius) * CGFloat(self[.target]), Laser.radius + (picture - Laser.radius) * CGFloat(self[.picture]))
+        let plain = Laser.disc + Laser.border * CGFloat(edge) + Laser.outline, ringed = Laser.ring + Laser.line / 2 + Laser.outline
+        return max(plain + (ringed - plain) * CGFloat(self[.target]), plain + (picture - plain) * CGFloat(self[.picture]))
     }
 
     /// Moves on by one frame. A change takes about a tenth of a second.
@@ -81,29 +90,22 @@ public struct Laser: Equatable {
         c.beginTransparencyLayer(auxiliaryInfo: nil)
         defer { c.endTransparencyLayer() }
 
-        // The light around it, which would only smudge letters.
-        let rim = mix(Laser.radius, Laser.ring + Laser.line / 2 + Laser.outline, ring) - 0.9
-        if let space = CGColorSpace(name: CGColorSpace.sRGB),
-           let glow = CGGradient(colorSpace: space, colorComponents: [1, 0.12, 0.10, 0.50 * (1 - text), 1, 0.12, 0.10, 0.22 * (1 - text), 1, 0.12, 0.10, 0], locations: [0, 0.4, 1], count: 3) {
-            c.drawRadialGradient(glow, startCenter: .zero, startRadius: rim, endCenter: .zero, endRadius: mix(9, Laser.reach, ring), options: .drawsBeforeStartLocation)
-        }
-
         // A disc that stretches into the stem of an I-beam, which then grows its serifs.
-        let r = mix(Laser.disc, Laser.bull, ring), width = mix(2 * r, 1.7, text), height = mix(2 * r, 17, text), corner = min(width, height) / 2
+        let border = Laser.border * CGFloat(edge), r = mix(Laser.disc + border, Laser.bull, ring), width = mix(2 * r, 1.7, text), height = mix(2 * r, 17, text), corner = min(width, height) / 2
         let shape = CGMutablePath()
         shape.addRoundedRect(in: CGRect(x: -width / 2, y: -height / 2, width: width, height: height), cornerWidth: corner, cornerHeight: corner)
         let serif = mix(0, 7, max(0, text * 1.5 - 0.5)), foot: CGFloat = 1.7
         if serif > width {
             for y in [-height / 2, height / 2 - foot] { shape.addRoundedRect(in: CGRect(x: -serif / 2, y: y, width: serif, height: foot), cornerWidth: foot / 2, cornerHeight: foot / 2) }
         }
-        let red = CGColor(srgbRed: Laser.red[0], green: Laser.red[1], blue: Laser.red[2], alpha: 1)
+        func solid(_ v: Vec3, _ alpha: CGFloat = 1) -> CGColor { CGColor(srgbRed: CGFloat(v.x), green: CGFloat(v.y), blue: CGFloat(v.z), alpha: alpha) }
         c.setLineJoin(.round)
         c.setLineCap(.round)
         if ring > 0.01 {
-            let at = mix(Laser.disc, Laser.ring, ring)
+            let at = mix(Laser.disc + border, Laser.ring, ring)
             c.setFillColor(Effects.paper)
             c.fillEllipse(in: circle(at + Laser.line / 2 + Laser.outline))
-            c.setStrokeColor(red.copy(alpha: ring) ?? red)
+            c.setStrokeColor(solid(ink, ring))
             c.setLineWidth(Laser.line)
             c.strokeEllipse(in: circle(at))
         }
@@ -112,16 +114,22 @@ public struct Laser: Equatable {
         c.setStrokeColor(Effects.paper)
         c.strokePath()
         c.addPath(shape)
-        c.setFillColor(red)
+        c.setFillColor(solid(ink))
+        c.fillPath()
+        // What is inside the black edge. In the stem of an I-beam there is no room for it.
+        let core = CGRect(x: -width / 2, y: -height / 2, width: width, height: height).insetBy(dx: border, dy: border)
+        guard border > 0, !core.isNull, core.width > 0 else { return }
+        c.setFillColor(solid(color))
+        c.addPath(CGPath(roundedRect: core, cornerWidth: core.width / 2, cornerHeight: core.width / 2, transform: nil))
         c.fillPath()
     }
 
-    /// Gives one of the Mac's own pointers the colors of the mark: what is black turns red, and what is white takes the shade of the outline. Colors stay as they are.
-    public static func tinted(_ image: CGImage) -> CGImage? {
+    /// Gives one of the Mac's own pointers the colors of the mark: what is black takes the color of the ink, and what is white takes the shade of the outline. Other colors stay as they are.
+    public static func tinted(_ image: CGImage, _ ink: Vec3) -> CGImage? {
         guard let c = CGContext.canvas(width: image.width, height: image.height) else { return nil }
         c.drawUpright(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         guard let data = c.data else { return nil }
-        let paper: [Float] = [0.965, 0.965, 0.949], red = Laser.red.map { Float($0) }
+        let paper = Vec3(0.965, 0.965, 0.949)
         for y in 0..<image.height {
             let row = data.advanced(by: y * c.bytesPerRow).assumingMemoryBound(to: UInt8.self)
             for x in 0..<image.width {
@@ -132,7 +140,7 @@ public struct Laser: Equatable {
                 // Soft shadows are black, too, but hardly there. They stay black.
                 let strength = ramp(0.35, 0.75, alpha / 255)
                 for (i, k) in [(0, 2), (1, 1), (2, 0)] {
-                    let was = Float(p[i]) / alpha, now = lerp(red[k], paper[k], high)
+                    let was = Float(p[i]) / alpha, now = lerp(ink[k], paper[k], high)
                     p[i] = UInt8(clamp((lerp(was, now, strength) * alpha).rounded(), 0, alpha))
                 }
             }

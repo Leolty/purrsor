@@ -98,7 +98,7 @@ enum Gallery {
                 arrow.addLines(between: [(-9, 0), (-4.7, -4.4), (-4.7, -1.1), (4.7, -1.1), (4.7, -4.4), (9, 0), (4.7, 4.4), (4.7, 1.1), (-4.7, 1.1), (-4.7, 4.4)].map { CGPoint(x: $0.0, y: $0.1) })
                 arrow.closeSubpath()
                 stroke(arrow, 2.7, paper, in: c)
-                c.setFillColor(red)
+                c.setFillColor(ink)
                 c.addPath(arrow)
                 c.fillPath()
             } else {

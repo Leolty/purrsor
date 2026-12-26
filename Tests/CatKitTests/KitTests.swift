@@ -168,22 +168,29 @@ import Testing
         }
     }
 
-    @Test(arguments: [Laser.Shape.dot, .target, .beam]) func theMarkIsCenteredAndVisibleOnAnyBackground(shape: Laser.Shape) {
-        var laser = Laser()
+    /// Amber, red, black, white and blue.
+    static let marks = [Laser.amber, Vec3(1, 0.16, 0.13), Vec3(repeating: 0), Vec3(repeating: 1), Vec3(0.24, 0.55, 1)]
+
+    @Test(arguments: [Laser.Shape.dot, .target, .beam], marks) func theMarkIsCenteredAndVisibleOnAnyBackground(shape: Laser.Shape, color: Vec3) {
+        var laser = Laser(color)
         laser.jump(to: shape)
         let c = CGContext.canvas(width: 96, height: 96)!
         c.translateBy(x: 48, y: 48)
         c.scaleBy(x: 4, y: 4)
         laser.draw(in: c)
         let d = c.makeImage()!.dataProvider!.data! as Data, row = c.bytesPerRow
-        func at(_ x: Int, _ y: Int) -> (r: Int, g: Int, a: Int) { let i = y * row + x * 4; return (Int(d[i + 2]), Int(d[i + 1]), Int(d[i + 3])) }
-        #expect(at(48, 48).r > 240 && at(48, 48).g < 60 && at(48, 48).a == 255, "red where a click lands")
+        func at(_ x: Int, _ y: Int) -> (r: Int, g: Int, b: Int, a: Int) { let i = y * row + x * 4; return (Int(d[i + 2]), Int(d[i + 1]), Int(d[i]), Int(d[i + 3])) }
+        func isClose(_ p: (r: Int, g: Int, b: Int, a: Int), _ c: Vec3) -> Bool { p.a == 255 && simd_reduce_max(simd_abs(Vec3(Float(p.r), Float(p.g), Float(p.b)) / 255 - c)) < 0.02 }
+        #expect(isClose(at(48, 48), shape == .beam ? laser.ink : color), "its color is where a click lands")
         for y in 0..<96 { for x in 0..<48 { #expect(abs(at(x, y).a - at(95 - x, y).a) < 12, "the same on both sides") } }
         for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
             // On the way out from the middle, the last solid color is the pale outline.
             let way = (0..<48).map { at(48 + dx * $0, 48 + dy * $0) }, last = way.last { $0.a > 250 }
             #expect((last?.g ?? 0) > 200, "a pale outline towards \(dx), \(dy)")
             #expect(way.last!.a == 0, "nothing is cut off")
+            // Next to the pale outline there has to be something that is much darker.
+            let darkest = way.filter { $0.a > 250 }.map { 0.2126 * pow(Float($0.r) / 255, 2.2) + 0.7152 * pow(Float($0.g) / 255, 2.2) + 0.0722 * pow(Float($0.b) / 255, 2.2) }.min() ?? 1
+            #expect((0.92 + 0.05) / (darkest + 0.05) > 2.5, "it stands out from its outline towards \(dx), \(dy)")
         }
     }
 
@@ -200,18 +207,19 @@ import Testing
         #expect(!stillChanging, "nothing to draw once it is done")
     }
 
-    @Test func shapesOfTheMacTurnRed() {
+    @Test func shapesOfTheMacTakeTheColorOfTheInk() {
         // A black square with a white frame and a green badge.
         let c = CGContext.canvas(width: 30, height: 30)!
         for (gray, inset) in [(CGFloat(1), CGFloat(4)), (0, 8)] { c.setFillColor(CGColor(gray: gray, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 30, height: 30).insetBy(dx: inset, dy: inset)) }
         c.setFillColor(CGColor(srgbRed: 0, green: 0.8, blue: 0.2, alpha: 1))
         c.fill(CGRect(x: 20, y: 20, width: 5, height: 5))
-        let image = Laser.tinted(c.makeImage()!)!, d = image.dataProvider!.data! as Data, row = image.bytesPerRow
+        let ink = Laser(Vec3(1, 0.16, 0.13)).ink, image = Laser.tinted(c.makeImage()!, ink)!, d = image.dataProvider!.data! as Data, row = image.bytesPerRow
         func at(_ x: Int, _ y: Int) -> [Int] { (0..<4).map { Int(d[y * row + x * 4 + $0]) } }  // blue, green, red, alpha
         #expect(at(15, 15)[2] > 250 && at(15, 15)[1] < 50 && at(15, 15)[0] < 45, "black turns red")
         #expect(at(5, 15).allSatisfy { $0 > 235 }, "white stays pale")
         #expect(at(22, 22)[1] > 190 && at(22, 22)[2] < 40, "colors stay")
         #expect(at(1, 1)[3] == 0)
+        #expect(simd_reduce_max(Laser().ink) < 0.05, "with an amber dot they stay black")
     }
 
     @Test(arguments: Clip.allCases) func theCatFitsItsFrame(clip: Clip) throws {

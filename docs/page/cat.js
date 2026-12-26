@@ -429,7 +429,8 @@ class Chase {
       for (let i = 0; i < 12; i++) { const middle = (a + low) / 2; if (place(middle)[1] < top) a = middle; else low = middle; }
       a = low;
     }
-    this.home = inside(now, place(a), there, berth.height);
+    const [x, y] = place(a);
+    this.home = inside(now, [x, lerp(y, Math.max(y, berth.height + now.margin), 1 - ramp(-85, -60, a))], there, berth.height);
   }
 
   step(dt, moved, berth, now) {
@@ -494,7 +495,7 @@ class Chase {
 // MARK: The cat
 
 const standardScale = 40.5, gap = 6, lingers = 0.6, leaps = 420, sitsAfter = 3, liesDownAfter = 5.2;
-export const dotRadius = 5.1;
+export const dotRadius = 6;
 const overlays = (() => {
   const face = ['headYaw', 'headPitch', 'headRoll', 'eyes', 'mouth', 'earSpread'], left = ['frontLeftF', 'frontLeftL', 'frontLeftU'], right = ['frontRightF', 'frontRightL', 'frontRightU'];
   const weights = names => { const w = data.channels.map(() => 0); names.forEach(n => { w[C[n]] = 1; }); w[C.headF] = w[C.headU] = 0.5; return w; };
@@ -1015,12 +1016,12 @@ function stars(c, u, at) {
   }
 }
 
-// MARK: The red mark
+// MARK: The mark
 
-const disc = 3.75, rim = 1.35, bull = 3, ringRadius = 5.6, ringLine = 1.4, red = 'rgb(255,41,33)';
+const disc = 4.65, border = 0.9, rim = 1.35, bull = 3, ringRadius = 5.6, ringLine = 1.4, core = 'rgb(242,179,51)';
 export const markReach = 11;
 
-/** The red mark that is the pointer. A click lands exactly in its middle, and its shape says what a click would do. */
+/** The mark that is the pointer. A click lands exactly in its middle, and its shape says what a click would do. In the app it can have any color. */
 export class Mark {
   shapes = { target: new Spring(), beam: new Spring(), picture: new Spring() };
   shown(shape) { return shape === 'dot' ? 1 - Math.max(this.shown('target'), this.shown('beam'), this.shown('picture')) : saturate(this.shapes[shape].x); }
@@ -1047,9 +1048,6 @@ export class Mark {
     c.scale(1 - 0.4 * away, 1 - 0.4 * away);
     c.lineCap = c.lineJoin = 'round';
     const circle = r => { const p = new Path2D(); p.arc(0, 0, r, 0, TAU); return p; };
-    const inner = lerp(dotRadius, ringRadius + ringLine / 2 + rim, ring) - 0.9, outer = lerp(9, markReach, ring), glow = c.createRadialGradient(0, 0, inner, 0, 0, outer);
-    for (const [at, alpha] of [[0, 0.50], [0.4, 0.22], [1, 0]]) glow.addColorStop(at, `rgba(255,31,26,${alpha * (1 - text)})`);
-    c.fillStyle = glow; c.fill(circle(outer));
 
     const r = lerp(disc, bull, ring), width = lerp(2 * r, 1.7, text), height = lerp(2 * r, 17, text), serif = lerp(0, 7, Math.max(0, text * 1.5 - 0.5)), foot = 1.7, shape = new Path2D();
     shape.roundRect(-width / 2, -height / 2, width, height, Math.min(width, height) / 2);
@@ -1057,10 +1055,11 @@ export class Mark {
     if (ring > 0.01) {
       const at = lerp(disc, ringRadius, ring);
       area(c, circle(at + ringLine / 2 + rim), paper);
-      line(c, circle(at), ringLine, `rgba(255,41,33,${ring})`);
+      line(c, circle(at), ringLine, `rgba(11,11,11,${ring})`);
     }
     line(c, shape, 2 * rim, paper);
-    area(c, shape, red);
+    area(c, shape, ink);
+    if (width > 2 * border) { const inner = new Path2D(); inner.roundRect(border - width / 2, border - height / 2, width - 2 * border, height - 2 * border, width / 2 - border); area(c, inner, core); }
     c.restore();
   }
 }

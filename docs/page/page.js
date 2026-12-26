@@ -1,4 +1,4 @@
-// The project page: the visitor's pointer becomes the red mark, and the cat is after it.
+// The project page: the visitor's pointer becomes the mark, and the cat is after it.
 import { Cat, Mark, Painter, ShakeDetector, clips, dotRadius, dressed, drawEffects, effectBounds, hasEffect, markReach, pets, pose, ranges, restHeading } from './cat.js';
 import { data } from './data.js';
 
@@ -114,7 +114,7 @@ function drawMark(c) {
   const alpha = mark.shown('picture');
   if (alpha < 0.01) return;
   c.save();
-  c.globalAlpha = alpha; c.lineJoin = 'round'; c.lineWidth = 2.7; c.strokeStyle = 'rgb(246,246,242)'; c.fillStyle = 'rgb(255,41,33)';
+  c.globalAlpha = alpha; c.lineJoin = 'round'; c.lineWidth = 2.7; c.strokeStyle = 'rgb(246,246,242)'; c.fillStyle = 'rgb(11,11,11)';
   c.stroke(arrow); c.fill(arrow);
   c.restore();
 }
@@ -275,7 +275,7 @@ const words = {
   dot: ['A dot', 'This is exactly where you click. The cat waits beside it, never on it.'],
   target: ['A dot in a ring', 'There is something to click here, such as a link or a button.'],
   beam: ['An I-beam', 'Here is text to select or edit. The cat keeps its size and its distance.'],
-  picture: ['The Mac’s own arrow, in red', 'You can drag this edge. Any other pointer your Mac has turns red as well.'],
+  picture: ['The Mac’s own arrow', 'You can drag this edge. Any other shape your Mac has looks the way you know it, too.'],
   menu: ['A smaller cat', 'It makes room for the menu, and grows back when you have chosen something.'],
   typing: ['Nobody', 'You are typing, and both would be in the way. Move the mouse to bring them back.'],
 };

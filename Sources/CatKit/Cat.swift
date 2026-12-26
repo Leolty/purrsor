@@ -47,7 +47,7 @@ public struct Cat {
     /// Lowered by the app while a menu is open, so that the menu can be read.
     public var shrink: Float = 1
     /// How much room the pointer takes up on either side of its middle, in points. The cat keeps the same gap to every shape.
-    public var pointerWidth = Float(Laser.radius)
+    public var pointerWidth = Float(Laser().width(picture: 0))
     /// The screen the pointer is on, as its top left and bottom right corner. The cat stays inside.
     public var yard: (min: Vec2, max: Vec2)?
     public var naps = true

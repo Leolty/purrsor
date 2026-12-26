@@ -175,6 +175,9 @@ import QuartzCore
         sounds.pet = preferences.pet
         cat.size = Float(preferences.size)
         cat.naps = preferences.naps
+        cat.feel = preferences.feel
+        laser.color = preferences.dotColor
+        pointer.ink = laser.ink
         presence.hidesWhileTyping = preferences.hidesWhileTyping
         cat.calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         sounds.isOn = preferences.sounds
@@ -292,6 +295,7 @@ import QuartzCore
         checkNowAndThen(now)
         cat.shrink = isMenuOpen ? 0.52 : 1
         cat.yard = yard
+        cat.isOverText = if case .beam = pointer.look { true } else { false }
         cat.pointerWidth = Float(laser.width(picture: picture?.width ?? 0) * pointer.size)
         cat.step(dt, pointer: Vec2(Float(p.x), Float(p.y)))
         for cue in cat.takeCues() { sounds.play(cue) }

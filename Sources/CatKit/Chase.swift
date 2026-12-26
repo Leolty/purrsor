@@ -131,7 +131,10 @@ struct Chase {
             for _ in 0..<12 { let middle = (a + low) / 2; if place(middle).y < top { a = middle } else { low = middle } }
             a = low
         }
-        home = now.inside(place(a), there, height: berth.height)
+        var spot = place(a)
+        // Right below the pointer it needs room for its ears when it sits up, too.
+        spot.y = lerp(spot.y, max(spot.y, berth.height + now.margin), 1 - ramp(-85, -60, a))
+        home = now.inside(spot, there, height: berth.height)
     }
 
     /// How far ahead a fast pointer gets, in points. As soon as it slows down, the cat sees its chance and closes in.

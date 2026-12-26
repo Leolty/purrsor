@@ -247,7 +247,7 @@ extension Cat {
         var w = Walkthrough()
         w.cat.size = size
         w.wait(1)
-        for width in [Float(7.7), 14, Float(Laser.radius)] {
+        for width in [Float(7.7), 14, Float(Laser().width(picture: 0))] {
             w.cat.pointerWidth = width
             w.wait(0.8)
             #expect(abs(w.cat.gap(to: Vec2(500, 500)) - Cat.gap * size.squareRoot()) < 0.9, "\(w.cat.gap(to: Vec2(500, 500))) points next to \(width)")
