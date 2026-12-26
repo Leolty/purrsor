@@ -68,6 +68,7 @@ import SwiftUI
         model.isOpen = true
         #if DEBUG
         for kind in Voice.Kind.allCases { Rehearsal.extras["voice \(kind)"] = { [model] in model.preferences.voice = kind } }
+        for kind in Voice.Purr.allCases { Rehearsal.extras["purr \(kind)"] = { [model] in model.preferences.purr = kind } }
         if Rehearsal.isOffstage { return pose() }
         #endif
         NSApp.setActivationPolicy(.regular)
@@ -169,7 +170,7 @@ private struct HomeView: View {
             switch model.page {
             case .playground: PlaygroundPage(stage: stage, preferences: model.preferences, tiles: model.tiles, playground: model.playground)
             case .look: scrolling { LookPage(preferences: model.preferences, mirror: model.mirror, portraits: model.portraits) }
-            case .settings: scrolling { SettingsPage(preferences: model.preferences, system: model.system, meow: stage.meow) }
+            case .settings: scrolling { SettingsPage(preferences: model.preferences, system: model.system, say: stage.say) }
             }
         }
         .foregroundStyle(Style.ink)

@@ -14,7 +14,7 @@ import UniformTypeIdentifiers
 struct SettingsPage: View {
     @ObservedObject var preferences: Preferences
     @ObservedObject var system: SystemState
-    let meow: () -> Void
+    let say: (Cat.Cue) -> Void
 
     var body: some View {
         VStack(spacing: 18) {
@@ -59,11 +59,11 @@ struct SettingsPage: View {
                 toggle("Sounds", "A meow when the volume changes, a purr when you shake the mouse gently.", $preferences.sounds)
                 if preferences.sounds, preferences.pet.call == nil {
                     line
-                    item("Voice", "Real cats. Choose one to hear it.") {
-                        Button { meow() } label: { Image(systemName: "speaker.wave.2.fill").opacity(0.6) }.buttonStyle(.plain).help("Hear it again")
-                        Picker("Voice", selection: $preferences.voice) { ForEach(Voice.Kind.allCases, id: \.self) { Text($0.title).tag($0) } }
-                            .pickerStyle(.segmented).labelsHidden().fixedSize()
-                    }
+                    item("Voice", "Real cats. Choose one to hear it.") { sounds("Voice", .meow, Voice.Kind.allCases, $preferences.voice, \.title) }
+                }
+                if preferences.sounds, preferences.pet.purr == nil {
+                    line
+                    item("Purr", "Also real. The kitten is brighter.") { sounds("Purr", .purr, Voice.Purr.allCases, $preferences.purr, \.title) }
                 }
             }
             .padding(.vertical, 6).card()
@@ -81,6 +81,12 @@ struct SettingsPage: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)  // both columns end at the same height
+    }
+
+    /// A few sounds to choose from, and a button that plays the present one again.
+    @ViewBuilder private func sounds<Kind: Hashable>(_ name: String, _ cue: Cat.Cue, _ kinds: [Kind], _ chosen: Binding<Kind>, _ title: KeyPath<Kind, String>) -> some View {
+        Button { say(cue) } label: { Image(systemName: "speaker.wave.2.fill").opacity(0.6) }.buttonStyle(.plain).help("Hear it again")
+        Picker(name, selection: chosen) { ForEach(kinds, id: \.self) { Text($0[keyPath: title]).tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
     }
 
     private var line: some View { Rectangle().fill(Style.ink.opacity(0.07)).frame(height: 1).padding(.leading, 16) }

@@ -7,7 +7,7 @@ let package = Package(
     products: [.library(name: "CatKit", targets: ["CatKit"])],
     targets: [
         // The cat: rig, animation, behavior, sound and Metal renderer. No windows, no app state.
-        .target(name: "CatKit", resources: ["meow", "mrow", "mew"].map { .embedInCode("Sounds/\($0).m4a") }),
+        .target(name: "CatKit", resources: ["meow", "mrow", "mew", "purr-soft", "purr-kitten"].map { .embedInCode("Sounds/\($0).m4a") }),
         // The menu bar app.
         .executableTarget(name: "Purrsor", dependencies: ["CatKit"]),
         // Developer tool: renders stills, contact sheets and the README animations offline.

@@ -17,12 +17,12 @@ public struct Pet: Identifiable, Hashable, Sendable {
     public var word: String
     /// How that sounds, as samples. Another seed gives a slightly different sound. Without this it meows, in the voice that was chosen in the settings.
     public var call: (@Sendable (_ seed: UInt64) -> [Float])?
-    /// How it sounds when it is stroked.
-    public var purr: @Sendable (_ seed: UInt64) -> [Float]
+    /// How it sounds when it is stroked. Without this it purrs the way that was chosen in the settings.
+    public var purr: (@Sendable (_ seed: UInt64) -> [Float])?
 
     public init(id: String, name: String, look: Look, build: Proportions = .standard, word: String = "MEOW!",
                 poses: @escaping @Sendable (Clip, Float) -> Pose = { $0.pose(at: $1) },
-                call: (@Sendable (UInt64) -> [Float])? = nil, purr: @escaping @Sendable (UInt64) -> [Float] = { Voice.purr(seed: $0) }) {
+                call: (@Sendable (UInt64) -> [Float])? = nil, purr: (@Sendable (UInt64) -> [Float])? = nil) {
         self.id = id; self.name = name; self.look = look; self.build = build; self.word = word
         self.poses = poses; self.call = call; self.purr = purr
     }

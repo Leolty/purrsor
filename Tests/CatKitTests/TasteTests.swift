@@ -133,7 +133,7 @@ extension Taste {
             taste.pattern = pattern
             #expect(pet.with(taste).look.allPatches.count <= Look.mostPatches)
         }
-        for sound in [pet.call?(1), pet.purr(1)].compactMap({ $0 }) { #expect(sound.count > 1000 && sound.allSatisfy { $0.isFinite && abs($0) <= 1 }) }
+        for sound in [pet.call?(1), pet.purr?(1)].compactMap({ $0 }) { #expect(sound.count > 1000 && sound.allSatisfy { $0.isFinite && abs($0) <= 1 }) }
     }
 
     @Test(arguments: Characters.everyone) func movesLikeSomeoneAlive(pet: Pet) {

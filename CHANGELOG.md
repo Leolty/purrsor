@@ -2,9 +2,10 @@
 
 ## 1.3.1 (unreleased)
 
-**Real meows.**
+**Real cats.**
 
 - The meows are recordings of three real cats now, instead of being made by code. Under **Settings** you can choose one of them, or a mix of all three.
+- The purr is real as well, shorter and easier to hear. Choose between a soft one and a kitten's.
 
 ## 1.3.0 (2026-12-25)
 

@@ -72,7 +72,7 @@ Animations that repeat have to end where they begin. In `.left`, `.right` and `.
 
 ## Voice: `word`, `call` and `purr`
 
-`word` is what appears in the bubble when the volume changes. It can use the letters A to Z, `!` and `?`. `call` and `purr` return samples. Without a `call`, a character meows in the voice that was chosen in the settings, and without a `purr`, it purrs like the cat.
+`word` is what appears in the bubble when the volume changes. It can use the letters A to Z, `!` and `?`. `call` and `purr` return samples. Without a `call`, a character meows in the voice that was chosen in the settings, and the same goes for the `purr`.
 
 ## Sharing it
 

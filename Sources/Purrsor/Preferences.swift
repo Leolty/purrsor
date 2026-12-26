@@ -19,6 +19,7 @@ import simd
     @Published var size: Double { didSet { store.set(size, forKey: "size") } }
     @Published var sounds: Bool { didSet { store.set(sounds, forKey: "sounds") } }
     @Published var voice: Voice.Kind { didSet { store.set(voice.rawValue, forKey: "voice") } }
+    @Published var purr: Voice.Purr { didSet { store.set(purr.rawValue, forKey: "purr") } }
     @Published var naps: Bool { didSet { store.set(naps, forKey: "naps") } }
     @Published var hidesWhileTyping: Bool { didSet { store.set(hidesWhileTyping, forKey: "hidesWhileTyping") } }
     @Published var yarn: Bool { didSet { store.set(yarn, forKey: "yarn") } }
@@ -42,6 +43,7 @@ import simd
         size = (store.object(forKey: "size") as? Double).map { min(max($0, Self.sizes.lowerBound), Self.sizes.upperBound) } ?? 1
         sounds = store.object(forKey: "sounds") as? Bool ?? true
         voice = store.string(forKey: "voice").flatMap(Voice.Kind.init) ?? .mix
+        purr = store.string(forKey: "purr").flatMap(Voice.Purr.init) ?? .soft
         naps = store.object(forKey: "naps") as? Bool ?? true
         hidesWhileTyping = store.object(forKey: "hidesWhileTyping") as? Bool ?? true
         yarn = store.bool(forKey: "yarn")

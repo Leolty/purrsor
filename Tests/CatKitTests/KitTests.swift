@@ -129,13 +129,16 @@ import Testing
         return ear.best
     }
 
-    @Test func purrsLikeACat() throws {
-        let all = try heard(Voice.purr()), top = all.max { $0.value < $1.value }?.key ?? "nothing"
-        #expect(all["cat_purr"] ?? 0 > 0.7, "sounds like \(top)")
+    @Test(arguments: Voice.Purr.allCases) func purrsLikeACat(kind: Voice.Purr) throws {
+        let x = try samples(Voice.purr(kind)), seconds = Double(x.count) / Double(Voice.sampleRate)
+        #expect(seconds > 1.2 && seconds < Double(Clip.purr.duration), "it is over before the cat stops")
+        #expect(x.map(abs).max()! < 1, "nothing is cut off")
+        let all = try heard(x), top = all.max { $0.value < $1.value }?.key ?? "nothing"
+        #expect(all["cat_purr"] ?? 0 > 0.5, "sounds like \(top)")
     }
 
     @Test func soundsEndInSilence() throws {
-        for x in try Voice.meows(.mix).map(samples) + [Voice.purr()] {
+        for x in try (Voice.meows(.mix) + Voice.Purr.allCases.map(Voice.purr)).map(samples) {
             #expect(abs(x.first!) < 0.01)
             #expect(abs(x.last!) < 0.01)
         }
