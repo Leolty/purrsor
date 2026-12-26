@@ -59,7 +59,7 @@ struct SettingsPage: View {
                 toggle("Sounds", "A meow when the volume changes, a purr when you shake the mouse gently.", $preferences.sounds)
                 if preferences.sounds, preferences.pet.call == nil {
                     line
-                    item("Voice", "Choose one to hear it.") {
+                    item("Voice", "Real cats. Choose one to hear it.") {
                         Button { meow() } label: { Image(systemName: "speaker.wave.2.fill").opacity(0.6) }.buttonStyle(.plain).help("Hear it again")
                         Picker("Voice", selection: $preferences.voice) { ForEach(Voice.Kind.allCases, id: \.self) { Text($0.title).tag($0) } }
                             .pickerStyle(.segmented).labelsHidden().fixedSize()

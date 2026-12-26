@@ -1,9 +1,10 @@
 import AVFoundation
 import CatKit
 
-/// Plays the character's voice. The sounds are worked out in the background, once for everyone who is chosen.
+/// Plays the character's voice. The sounds are prepared in the background, once for everyone who is chosen.
 @MainActor final class SoundPlayer {
     private var calls: [Data] = [], purrs: [Data] = []
+    private var lastCall = -1
     private var playing: [Cat.Cue: AVAudioPlayer] = [:]
     private var speaker: (pet: Pet, voice: Voice.Kind)?
     var isOn = true { didSet { if !isOn { playing.values.forEach { $0.stop() }; playing = [:] } } }
@@ -14,7 +15,7 @@ import CatKit
         let isNew = speaker != nil && speaker?.voice != voice
         speaker = (pet, voice)
         Task.detached(priority: isNew ? .userInitiated : .utility) {
-            let calls = (1...4).map { Voice.wav(pet.call?($0) ?? Voice.meow(voice, seed: $0)) }, purrs = [Voice.wav(pet.purr(1))]
+            let calls = pet.call.map { call in (1...4).map { Voice.wav(call($0)) } } ?? Voice.meows(voice), purrs = [Voice.wav(pet.purr(1))]
             await MainActor.run { [weak self] in
                 guard let self, speaker?.pet.id == pet.id, speaker?.voice == voice else { return }
                 self.calls = calls
@@ -25,7 +26,10 @@ import CatKit
     }
 
     func play(_ cue: Cat.Cue) {
-        guard isOn, let sound = (cue == .meow ? calls : purrs).randomElement(), let player = try? AVAudioPlayer(data: sound) else { return }
+        // Not the same one twice in a row, if there are others.
+        let sounds = cue == .meow ? calls : purrs, others = sounds.indices.filter { sounds.count < 2 || cue != .meow || $0 != lastCall }
+        guard isOn, let i = others.randomElement(), let player = try? AVAudioPlayer(data: sounds[i]) else { return }
+        if cue == .meow { lastCall = i }
         player.volume = cue == .meow ? 0.4 : 0.5
         #if DEBUG
         if Rehearsal.isOffstage { player.volume = 0 }

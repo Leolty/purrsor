@@ -79,10 +79,33 @@ import Testing
 }
 
 @Suite struct Sounds {
-    @Test(arguments: Voice.Kind.allCases) func meowIsShortAndNotTooLoud(kind: Voice.Kind) {
-        let x = Voice.meow(kind, seed: 3), seconds = Double(x.count) / Double(Voice.sampleRate)
-        #expect(seconds > 0.45 && seconds < 0.95)
-        #expect(x.map(abs).max()! <= 0.81)
+    /// What is in an audio file.
+    private func samples(_ file: Data) throws -> [Float] {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).m4a")
+        try file.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let audio = try AVAudioFile(forReading: url), buffer = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: AVAudioFrameCount(audio.length))!
+        #expect(audio.processingFormat.sampleRate == Double(Voice.sampleRate) && audio.processingFormat.channelCount == 1)
+        try audio.read(into: buffer)
+        return Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
+    }
+
+    @Test func mixHasEveryVoice() {
+        #expect(Voice.meows(.mix).count == 3)
+        #expect(Set(Voice.meows(.mix)) == Set([Voice.Kind.meow, .mrow, .mew].flatMap(Voice.meows)))
+    }
+
+    @Test func meowsAreShortAndEquallyLoud() throws {
+        let all = try Voice.meows(.mix).map(samples)
+        var levels: [Float] = []
+        for x in all {
+            let seconds = Double(x.count) / Double(Voice.sampleRate), window = Voice.sampleRate / 7
+            #expect(seconds > 0.45 && seconds < 0.95)
+            #expect(x.map(abs).max()! < 1, "nothing is cut off")
+            #expect(x.prefix(4410).map(abs).max()! > 0.02, "it starts right away")
+            levels.append(stride(from: 0, to: x.count - window, by: 441).map { i in (x[i..<i + window].reduce(0) { $0 + $1 * $1 } / Float(window)).squareRoot() }.max()!)
+        }
+        #expect(levels.max()! / levels.min()! < 1.5, "\(levels)")
     }
 
     /// What macOS hears in a sound, with half a second of silence around it, and how sure it is.
@@ -106,22 +129,13 @@ import Testing
         return ear.best
     }
 
-    /// The app plays these four seeds.
-    @Test(arguments: Voice.Kind.allCases) func soundsLikeACat(kind: Voice.Kind) throws {
-        for seed in 1...4 as ClosedRange<UInt64> {
-            let all = try heard(Voice.meow(kind, seed: seed)), other = all.filter { !$0.key.hasPrefix("cat") }.max { $0.value < $1.value }
-            #expect(all["cat_meow"] ?? 0 > 0.9, "\(kind) \(seed) sounds like \(other?.key ?? "nothing")")
-            #expect(other?.value ?? 0 < 0.6, "\(kind) \(seed) sounds a bit like \(other?.key ?? "nothing") as well")
-        }
-    }
-
     @Test func purrsLikeACat() throws {
         let all = try heard(Voice.purr()), top = all.max { $0.value < $1.value }?.key ?? "nothing"
         #expect(all["cat_purr"] ?? 0 > 0.7, "sounds like \(top)")
     }
 
-    @Test func soundsEndInSilence() {
-        for x in Voice.Kind.allCases.map({ Voice.meow($0) }) + [Voice.purr()] {
+    @Test func soundsEndInSilence() throws {
+        for x in try Voice.meows(.mix).map(samples) + [Voice.purr()] {
             #expect(abs(x.first!) < 0.01)
             #expect(abs(x.last!) < 0.01)
         }

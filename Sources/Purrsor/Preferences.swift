@@ -41,7 +41,7 @@ import simd
         pet = character.with(changes[character.id] ?? Taste())
         size = (store.object(forKey: "size") as? Double).map { min(max($0, Self.sizes.lowerBound), Self.sizes.upperBound) } ?? 1
         sounds = store.object(forKey: "sounds") as? Bool ?? true
-        voice = store.string(forKey: "voice").flatMap(Voice.Kind.init) ?? .kitten
+        voice = store.string(forKey: "voice").flatMap(Voice.Kind.init) ?? .mix
         naps = store.object(forKey: "naps") as? Bool ?? true
         hidesWhileTyping = store.object(forKey: "hidesWhileTyping") as? Bool ?? true
         yarn = store.bool(forKey: "yarn")

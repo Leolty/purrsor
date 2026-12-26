@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1 (unreleased)
+
+**Real meows.**
+
+- The meows are recordings of three real cats now, instead of being made by code. Under **Settings** you can choose one of them, or a mix of all three.
+
 ## 1.3.0 (2026-12-25)
 
 **A cat that chases, holds on and shows its face, and a place to try it all.**

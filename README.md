@@ -75,7 +75,7 @@ Whatever you read, scroll or cross on the way, only the dot changes. There are t
 
 <p align="center"><img src="docs/pictures/window.webp" width="720" alt="Purrsor's window. On the left an orange cat with white paws, on the right its colors and sliders for its size, eyes, ears, tail, body and outline."></p>
 
-Under **Look** you can change the cat's colors, pattern, eyes, ears, tail, body, outline and size, and the color of the dot and of its edge, which can be sharp or soft. The one next to your pointer changes with every slider. Under **Settings** you decide how far the cat falls behind in a chase, how long it stretches, how soon it turns to face you when you stop, whether the dot or the cat is on top, and which of three voices it has. All of these started out as the black cat:
+Under **Look** you can change the cat's colors, pattern, eyes, ears, tail, body, outline and size, and the color of the dot and of its edge, which can be sharp or soft. The one next to your pointer changes with every slider. Under **Settings** you decide how far the cat falls behind in a chase, how long it stretches, how soon it turns to face you when you stop, whether the dot or the cat is on top, and which of three real cats lends it its voice. All of these started out as the black cat:
 
 <p align="center"><img src="docs/pictures/looks.webp" width="840" alt="Six cats: gray with stripes, white with a blue outline, black with white paws and a yellow outline, cream with brown paws, brown with stripes, and a sleeping orange one."></p>
 
@@ -116,7 +116,7 @@ No video, no sprite sheet. The cat is a small 3D figure with bones that are move
 
 | Folder | What it is |
 | --- | --- |
-| [`Sources/CatKit`](Sources/CatKit) | The cat, without any windows. `Rig` and `Pose` describe the skeleton, `Clip` holds the 16 animations and `Cat` decides what to do next. `Shader` draws it as one smooth shape made of blended spheres and capsules. `Voice` computes the meow and the purr. |
+| [`Sources/CatKit`](Sources/CatKit) | The cat, without any windows. `Rig` and `Pose` describe the skeleton, `Clip` holds the 16 animations and `Cat` decides what to do next. `Shader` draws it as one smooth shape made of blended spheres and capsules. `Voice` holds the meows and computes the purr. |
 | [`Sources/Purrsor`](Sources/Purrsor) | The Mac app. A transparent window that ignores clicks covers each display, and the cat moves inside it. |
 | [`Sources/catshot`](Sources/catshot) | A tool that draws every picture on this page, and the app's icon. |
 | [`docs`](docs) | The [project page](https://leoii22.com/purrsor/). It runs the same cat in the browser, and a test compares the two. |
@@ -125,6 +125,8 @@ Bug reports, ideas and new characters are welcome. [Contributing](CONTRIBUTING.m
 
 ## Credits
 
-Purrsor is inspired by, and replicates, the cat cursor that bitan paul ([@bitan_builds](https://x.com/bitan_builds)) showed in [this post on X](https://x.com/bitan_builds/status/2136065279038029899). The idea and the cat's design are theirs, and they sell their own app at [catcursor.space](https://www.catcursor.space). This is a separate project with its own code, 3D cat and sounds.
+Purrsor is inspired by, and replicates, the cat cursor that bitan paul ([@bitan_builds](https://x.com/bitan_builds)) showed in [this post on X](https://x.com/bitan_builds/status/2136065279038029899). The idea and the cat's design are theirs, and they sell their own app at [catcursor.space](https://www.catcursor.space). This is a separate project with its own code and 3D cat.
+
+The meows are recordings of real cats from Freesound, all in the public domain (CC0): [Cat Meow](https://freesound.org/people/Mafon2/sounds/436541/) by Mafon2, [female cat short meoow](https://freesound.org/people/Lupsi/sounds/448018/) by Lupsi and [mew.wav](https://freesound.org/people/Ayana225/sounds/615893/) by Ayana225. Thank you!
 
 It was built by [Claude Code](https://claude.com/claude-code) (Opus 5.6 Max). The code is available under the [MIT License](LICENSE).
