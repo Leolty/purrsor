@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0 (unreleased)
+## 1.3.0 (2026-12-25)
 
 **A cat that chases, holds on and shows its face, and a place to try it all.**
 
