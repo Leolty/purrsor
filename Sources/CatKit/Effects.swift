@@ -262,8 +262,15 @@ extension CatRenderer {
     ///   - disc: strength of the amber disc under the cat, from 0 to 1.
     ///   - still: leaves out hearts, which only make sense when they move.
     public func portrait(_ clip: Clip, at u: Float, heading: Float = 135, pet: Pet = .black, width: Int, height: Int, scale: Float, origin: Vec2, disc: Float = 0, effects: Bool = true, still: Bool = false) -> CGImage? {
+        guard let c = CGContext.canvas(width: width, height: height) else { return nil }
+        return paint(clip, at: u, heading: heading, pet: pet, in: c, width: width, height: height, scale: scale, origin: origin, disc: disc, effects: effects, still: still) ? c.makeImage() : nil
+    }
+
+    /// The same on a canvas that is already there. Its y points down.
+    /// - Returns: whether that worked.
+    @discardableResult public func paint(_ clip: Clip, at u: Float, heading: Float = 135, pet: Pet = .black, in c: CGContext, width: Int, height: Int, scale: Float, origin: Vec2, disc: Float = 0, effects: Bool = true, still: Bool = false) -> Bool {
         let frame = CatFrame(pose: pet.poses(clip, u), heading: heading, pet: pet, spinner: clip == .loading ? fract(floor(u * 16) / 8) : nil)
-        guard let c = CGContext.canvas(width: width, height: height), let cat = image(frame, width: width, height: height, scale: scale, origin: origin) else { return nil }
+        guard let cat = image(frame, width: width, height: height, scale: scale, origin: origin) else { return false }
         if disc > 0 {
             let r = CGSize(width: 1.30 * CGFloat(scale), height: 0.50 * CGFloat(scale))
             c.setFillColor(CGColor(srgbRed: 0.898, green: 0.706, blue: 0.227, alpha: CGFloat(disc)))
@@ -275,6 +282,6 @@ extension CatRenderer {
             c.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
             Effects.draw(clip, at: u, on: frame, in: c, still: still)
         }
-        return c.makeImage()
+        return true
     }
 }

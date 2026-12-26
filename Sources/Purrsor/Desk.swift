@@ -2,16 +2,32 @@ import AppKit
 import IOKit.pwr_mgt
 
 /// What is on the screen at the moment, as far as the cat has to know: where windows are and which apps they belong to. Not what they are called or what is in them.
-@MainActor struct Desk {
+struct Desk: Sendable {
     private let windows: [(app: pid_t, name: String, layer: Int, frame: CGRect)]
 
-    /// Takes one or two milliseconds, so not for every frame.
+    /// Takes a few milliseconds, and now and then more than a frame lasts, so call it in the background.
     init() {
         let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
         windows = all.compactMap { w in
             guard let app = w[kCGWindowOwnerPID as String] as? pid_t, let layer = w[kCGWindowLayer as String] as? Int, let bounds = w[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
             return (app, w[kCGWindowOwnerName as String] as? String ?? "", layer, frame)
+        }
+    }
+
+    /// The answers to all questions at once.
+    struct Findings: Sendable { let isWatching: Bool, hasMenu: Bool, hasCamera: Bool, isStuck: Bool }
+
+    /// - Parameters:
+    ///   - p: where the pointer is.
+    ///   - screen: the display that a film might fill, or nil if nobody could be watching one.
+    static func look(at p: CGPoint, filmOn screen: CGRect?) -> Findings {
+        autoreleasepool {
+            let desk = Desk()
+            #if DEBUG
+            if screen != nil { let summary = desk.summary; DispatchQueue.main.async { MainActor.assumeIsolated { Rehearsal.note("desk: \(summary)") } } }
+            #endif
+            return Findings(isWatching: screen.map(desk.isWatching) ?? false, hasMenu: desk.hasMenu, hasCamera: desk.hasCamera, isStuck: desk.isStuck(at: p))
         }
     }
 

@@ -34,6 +34,7 @@ import CatKit
             Rehearsal.extras["table drop"] = { [weak self] in self?.home?.model.playground.table.rehearseRelease(); stage.rehearse(holding: false) }
             Rehearsal.extras["film"] = { [weak self] in self?.home?.model.playground.setFilm(true) }
             Rehearsal.extras["click through"] = { [weak self] in self?.home?.clickThrough() }
+            Rehearsal.extras["shut"] = { [weak self] in self?.home?.shut() }
             Rehearsal.extras["corner"] = { [weak self] in self?.home?.moveToCorner() }
             #endif
         } catch {

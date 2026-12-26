@@ -12,7 +12,9 @@ import SwiftUI
     @MainActor final class Model: ObservableObject {
         let stage: Stage, preferences: Preferences, tiles: Tiles, mirror: Mirror, portraits: Portraits, playground: Playground, system = SystemState()
         var isOpen = false { didSet { run() } }
-        @Published var page = Page.playground { didSet { run(); if page != .look { NSColorPanel.shared.orderOut(nil) } } }
+        /// Whether any part of the window can be seen. It may be behind others.
+        var isInView = true { didSet { if isInView != oldValue { run() } } }
+        @Published var page = Page.playground { didSet { run(); if page != .look { HomeWindow.closeColors() } } }
 
         init(stage: Stage, preferences: Preferences) {
             self.stage = stage
@@ -25,14 +27,18 @@ import SwiftUI
 
         /// Only what can be seen is kept moving.
         private func run() {
-            isOpen && page == .playground ? tiles.start() : tiles.stop()
-            isOpen && page == .playground ? playground.start() : playground.stop()
-            isOpen && page == .look ? mirror.start() : mirror.stop()
+            let isSeen = isOpen && isInView
+            isSeen && page == .playground ? tiles.start() : tiles.stop()
+            isSeen && page == .playground ? playground.start() : playground.stop()
+            isSeen && page == .look ? mirror.start() : mirror.stop()
         }
     }
 
     private let window: NSWindow
     let model: Model
+
+    /// Asking for the panel would make one, which takes 15 MB.
+    private static func closeColors() { if NSColorPanel.sharedColorPanelExists { NSColorPanel.shared.orderOut(nil) } }
 
     init(stage: Stage, preferences: Preferences) {
         model = Model(stage: stage, preferences: preferences)
@@ -65,6 +71,7 @@ import SwiftUI
     func open(_ page: Page?) {
         if let page { model.page = page }
         model.system.check()
+        model.isInView = true
         model.isOpen = true
         #if DEBUG
         for kind in Voice.Kind.allCases { Rehearsal.extras["voice \(kind)"] = { [model] in model.preferences.voice = kind } }
@@ -82,6 +89,8 @@ import SwiftUI
     #if DEBUG
     /// Where a script expects it: 100 points from the left and the top of the main display.
     func moveToCorner() { if !Rehearsal.isOffstage { window.setFrameTopLeftPoint(NSPoint(x: 100, y: CGDisplayBounds(CGMainDisplayID()).height - 100)) } }
+
+    func shut() { window.close() }
 
     /// Clicks on everything in the playground, with events that take the same way as those of a mouse, and says what happened.
     func clickThrough() {
@@ -143,9 +152,16 @@ import SwiftUI
     }
     #endif
 
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        #if DEBUG
+        if Rehearsal.isOffstage || ProcessInfo.processInfo.environment["CAT_PAGES"] != nil { return }
+        #endif
+        model.isInView = window.occlusionState.contains(.visible)
+    }
+
     func windowWillClose(_ notification: Notification) {
         model.isOpen = false
-        NSColorPanel.shared.orderOut(nil)
+        Self.closeColors()
         NSApp.setActivationPolicy(.accessory)
         NSApp.hide(nil)  // gives the keyboard back to the app that had it before. The cat stays, because its windows cannot be hidden
     }

@@ -16,7 +16,9 @@ import QuartzCore
 
     @Published private(set) var pauses: Set<Pause> = []
     /// The animation the cat is playing, for the home window's tiles.
-    @Published private(set) var activity = Activity.rest
+    private(set) var activity = Activity.rest { didSet { activities.send(activity) } }
+    /// Tells when that changes. The window itself isn't told, because it would be laid out again every time.
+    let activities = PassthroughSubject<Activity, Never>()
     enum Activity: Equatable {
         case rest, move, drag, load, nap, action(Clip)
         /// Out of sight, because someone types or watches a film.
@@ -360,14 +362,18 @@ import QuartzCore
         presence.isBlank = if case .nothing = pointer.look { true } else { false }
         guard now - lastCheck > 1 else { return }
         lastCheck = now
-        let rest = presence.rest(at: now), desk = Desk()
-        presence.isWatching = pretendsFilm || rest > 2 && here.map { desk.isWatching(on: $0.bounds) } ?? false
-        if isMenuOpen, !desk.hasMenu { isMenuOpen = false }
-        camera.check(desk, at: now)
-        wait(for: .appIsStuck, desk.isStuck(at: at))
-        #if DEBUG
-        if rest > 2, rest < 4 { Rehearsal.note("desk: \(desk.summary)") }
-        #endif
+        let p = at, screen = presence.rest(at: now) > 2 ? here?.bounds : nil, hadMenu = isMenuOpen
+        Task.detached(priority: .utility) {
+            let findings = Desk.look(at: p, filmOn: screen)
+            await MainActor.run { [weak self] in
+                // Something may have happened while it was looking. Then the next look will do.
+                guard let self, lastCheck == now, pauses.isEmpty else { return }
+                presence.isWatching = pretendsFilm || findings.isWatching
+                if hadMenu, !findings.hasMenu { isMenuOpen = false }
+                camera.check(findings.hasCamera, at: now)
+                wait(for: .appIsStuck, findings.isStuck)
+            }
+        }
     }
 
     private func wait(for what: Wait, _ on: Bool) {

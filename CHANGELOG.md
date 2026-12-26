@@ -1,11 +1,14 @@
 # Changelog
 
-## 1.3.1 (unreleased)
+## 1.3.1 (2026-12-25)
 
-**Real cats.**
+**Real cats, and a lighter app.**
 
 - The meows are recordings of three real cats now, instead of being made by code. Under **Settings** you can choose one of them, or a mix of all three.
 - The purr is real as well, shorter and easier to hear. Choose between a soft one and a kitten's.
+- **Smoother:** once a second, Purrsor looks at which windows are on the screen. It does that in the background now, so the cat no longer stutters. While it sits still, its slowest frames used to take 10 to 15 milliseconds and now take 3 to 4.
+- **Less memory:** about 46 MB instead of 63 once you have closed the window.
+- **Less work for the processor:** about a tenth to a quarter less, depending on what you do. The window's animations stop while other windows cover it.
 
 ## 1.3.0 (2026-12-25)
 

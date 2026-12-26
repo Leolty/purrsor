@@ -30,7 +30,7 @@ import QuartzCore
     private let renderer: CatRenderer
     private let panel: NSPanel
     private let root = CALayer(), cat = CALayer(), effects = CALayer(), laser = CALayer(), picture = CALayer()
-    private var catPages: Pages?, effectPages: [Clip: Pages] = [:]
+    private var catPages: Pages?, effectPages: (clip: Clip, pages: Pages)?
     private var drawnEffect: (clip: Clip, time: CFTimeInterval)?
     private var largest: CGFloat = 0, box = CGRect.zero, drawnLaser: (look: Laser, size: CGFloat)?
 
@@ -127,8 +127,8 @@ import QuartzCore
         largest = scale
         self.box = box
         cat.bounds.size = CGSize(width: (box.width * scale).rounded(.up) + 2, height: (box.height * scale).rounded(.up) + 2)
-        catPages = Pages(width: Int(cat.bounds.width * pixels), height: Int(cat.bounds.height * pixels), device: renderer.device)
-        effectPages = [:]
+        catPages = nil
+        effectPages = nil
         drawnEffect = nil
     }
 
@@ -144,8 +144,12 @@ import QuartzCore
     }
 
     private func drawCat(_ scene: Scene, at g: CGPoint) {
-        cat.isHidden = scene.opacity < 0.01 || !isOnScreen(box, scene.scale, at: g)
-        guard !cat.isHidden, let pages = catPages else { return }
+        let isHere = isOnScreen(box, scene.scale, at: g)
+        cat.isHidden = scene.opacity < 0.01 || !isHere
+        if !isHere, catPages != nil { catPages = nil; cat.contents = nil }  // displays without a cat need no memory for one
+        guard !cat.isHidden else { return }
+        let pages = catPages ?? Pages(width: Int(cat.bounds.width * pixels), height: Int(cat.bounds.height * pixels), device: renderer.device)
+        catPages = pages
         cat.opacity = scene.opacity
         let origin = settle(cat, box: box, at: g), s = scene.scale * pixels
         // Only the part of the layer that the cat needs at its current size and length has to be worked out.
@@ -167,9 +171,10 @@ import QuartzCore
         let origin = settle(effects, box: box, at: g), s = scene.scale, now = CACurrentMediaTime()
         // The layer moves with the cat in every frame. Its contents change more slowly, so 60 new drawings a second are plenty.
         if let last = drawnEffect, last.clip == e.clip, now - last.time < 1 / 70 { return }
-        if effectPages[e.clip] == nil { effectPages[e.clip] = Pages(width: Int(size.width * pixels), height: Int(size.height * pixels)) }
+        let pages = effectPages?.clip == e.clip ? effectPages!.pages : Pages(width: Int(size.width * pixels), height: Int(size.height * pixels))
+        effectPages = (e.clip, pages)
         drawnEffect = (e.clip, now)
-        let picture = effectPages[e.clip]?.draw { c in
+        let picture = pages.draw { c in
             c.translateBy(x: origin.x, y: origin.y)
             c.scaleBy(x: s * pixels, y: s * pixels)
             Effects.draw(e.clip, at: e.progress, on: scene.cat, in: c, area: CGRect(x: -g.x / s, y: -g.y / s, width: bounds.width / s, height: bounds.height / s))

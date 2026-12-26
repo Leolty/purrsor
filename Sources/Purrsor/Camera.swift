@@ -17,13 +17,13 @@ import CatKit
         if !isNear { before = special; crosshair = nil }
         // While a region is chosen, only the pointer gives the tool away. A new shape right after the keys is its crosshair.
         if crosshair == nil, special != before, isUnseen(at: now) { crosshair = special }
-        if isNear, now - lastCheck > 0.15 { check(Desk(), at: now) }
+        if isNear, now - lastCheck > 0.15 { check(Desk().hasCamera, at: now) }
         shyness.notice(keys: NSEvent.modifierFlags.isSuperset(of: [.command, .shift]), tool: isOpen || (crosshair != nil && special == crosshair), at: now)
     }
 
     /// The tool can also be opened like any other app, so call this now and then.
-    mutating func check(_ desk: Desk, at now: CFTimeInterval) {
-        isOpen = desk.hasCamera
+    mutating func check(_ hasCamera: Bool, at now: CFTimeInterval) {
+        isOpen = hasCamera
         lastCheck = now
     }
 

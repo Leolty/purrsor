@@ -31,6 +31,9 @@ import SwiftUI
     private var timer: Timer?
     private var glow: [String: Float] = [:], clock: [String: Float] = [:], drawn: [String: Drawn] = [:]
     private var layers: [String: CALayer] = [:]
+    /// Surfaces for the tiles that move, which reach the screen without being copied. Only used on the queue.
+    private final class Slates: @unchecked Sendable { var pages: [String: Pages] = [:] }
+    private let slates = Slates()
     private var busy = false, isOddFrame = false
     private struct Drawn: Equatable { let u: Float, glow: Float, pet: Pet }
 
@@ -47,7 +50,7 @@ import SwiftUI
         tick()
     }
 
-    func stop() { timer?.invalidate(); timer = nil }
+    func stop() { timer?.invalidate(); timer = nil; queue.async { [slates] in slates.pages = [:] } }
 
     private func tick() {
         guard !busy else { return }
@@ -68,10 +71,17 @@ import SwiftUI
         }
         guard !jobs.isEmpty else { return }
         busy = true
-        let renderer = stage.renderer, s: Float = 2, size = Tiles.size
+        let renderer = stage.renderer, s: Float = 2, size = Tiles.size, slates = slates
         queue.async {
-            let done = jobs.compactMap { job in
-                renderer.portrait(job.clip, at: job.u, pet: job.pet, width: Int(size.width) * Int(s), height: Int(size.height) * Int(s), scale: 14.5 * s, origin: Vec2(Float(size.width) * 0.5, 71) * s, disc: ease(job.glow), still: job.still).map { (job.id, $0) }
+            let width = Int(size.width) * Int(s), height = Int(size.height) * Int(s), scale = 14.5 * s, origin = Vec2(Float(size.width) * 0.5, 71) * s
+            let done: [(String, Any)] = jobs.compactMap { job in
+                if job.still, job.glow == 0 {
+                    slates.pages[job.id] = nil
+                    return renderer.portrait(job.clip, at: job.u, pet: job.pet, width: width, height: height, scale: scale, origin: origin, still: true).map { (job.id, $0) }
+                }
+                let pages = slates.pages[job.id] ?? Pages(width: width, height: height)
+                slates.pages[job.id] = pages
+                return pages.draw { renderer.paint(job.clip, at: job.u, pet: job.pet, in: $0, width: width, height: height, scale: scale, origin: origin, disc: ease(job.glow), still: job.still) }.map { (job.id, $0) }
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {

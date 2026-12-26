@@ -7,27 +7,30 @@ import SwiftUI
     static let size = CGSize(width: 312, height: 398)
 
     private let renderer: CatRenderer, preferences: Preferences
-    private let pages: Pages
+    private var pages: Pages?
     private var timer: Timer?
+    private var isOddFrame = false, drawn: Pet?
     private var clock: Float = 0, heading = Spring(Cat.restHeading), wanted = Cat.restHeading
     fileprivate let layer = CALayer()
 
     init(renderer: CatRenderer, preferences: Preferences) {
         self.renderer = renderer
         self.preferences = preferences
-        pages = Pages(width: Int(Mirror.size.width) * 2, height: Int(Mirror.size.height) * 2, device: renderer.device)
         layer.contentsScale = 2
     }
 
     func start() {
         guard timer == nil else { return }
+        pages = Pages(width: Int(Mirror.size.width) * 2, height: Int(Mirror.size.height) * 2, device: renderer.device)
+        drawn = nil
         let timer = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         tick()
     }
 
-    func stop() { timer?.invalidate(); timer = nil }
+    /// The last picture stays in the glass.
+    func stop() { timer?.invalidate(); timer = nil; pages = nil }
 
     fileprivate func turn(by degrees: Float) { wanted += degrees }
     fileprivate func turnBack() { wanted = Cat.restHeading + 360 * ((heading.x - Cat.restHeading) / 360).rounded() }
@@ -35,8 +38,13 @@ import SwiftUI
     private func tick() {
         clock += 1 / 60
         heading.step(to: wanted, omega: 18, dt: 1 / 60)
+        // Breathing is slow enough for half the frames. Turning and changing are not.
+        isOddFrame.toggle()
+        let isCalm = abs(heading.x - wanted) < 0.05 && preferences.pet == drawn
+        if isCalm, isOddFrame { return }
+        drawn = preferences.pet
         let frame = CatFrame(preferences.pet, .idle, at: fract(clock / Clip.idle.duration), heading: heading.x)
-        guard let picture = pages.draw(.init(frame, scale: 212, origin: Vec2(Float(Mirror.size.width), 650)), with: renderer) else { return }
+        guard let picture = pages?.draw(.init(frame, scale: 212, origin: Vec2(Float(Mirror.size.width), 650)), with: renderer) else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.contents = picture

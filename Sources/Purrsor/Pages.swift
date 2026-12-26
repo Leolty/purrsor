@@ -7,7 +7,9 @@ import Metal
 ///
 /// Each page is a surface that this app and the window server share, so showing one costs next to nothing: there is no copy, and no waiting for a drawable to become available. (With CAMetalLayer the app spent up to 10 ms of a frame waiting.)
 /// In return, the app has to make sure that it never draws on a page that is still on screen.
-@MainActor final class Pages {
+///
+/// Use it from one thread at a time.
+final class Pages: @unchecked Sendable {
     private struct Page { let surface: IOSurface, texture: MTLTexture?, context: CGContext? }
 
     let width: Int, height: Int

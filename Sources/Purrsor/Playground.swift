@@ -21,7 +21,7 @@ import SwiftUI
         self.stage = stage
         table = Table()
         // The film is over when whoever watches it has moved the mouse again.
-        watch = stage.$activity.sink { [weak self] now in
+        watch = stage.activities.sink { [weak self] now in
             guard let self, isFilmOn else { return }
             if now == .away { wasAway = true } else if wasAway { DispatchQueue.main.async { self.setFilm(false) } }
         }
@@ -135,6 +135,7 @@ import SwiftUI
         laidOut = bounds.size
         ball.forget()
         draw()
+        wake()
     }
 
     @objc private func tick(_ link: CADisplayLink) {
@@ -163,6 +164,14 @@ import SwiftUI
         }
         yarn.step(dt)
         draw()
+        if held == nil, batIn == nil, !yarn.isMoving { link.isPaused = true }
+    }
+
+    /// Frames are only needed while something moves.
+    private func wake() {
+        guard let link, link.isPaused else { return }
+        last = 0
+        link.isPaused = false
     }
 
     private func draw() {
@@ -181,6 +190,7 @@ import SwiftUI
     override func mouseUp(with event: NSEvent) { release() }
 
     private func press(_ p: NSPoint) {
+        wake()
         pressedAt = p
         hasMoved = false
         sincePress = 0
@@ -264,10 +274,11 @@ import SwiftUI
         let middle = Vec2(Float(bounds.width) * 0.74, Float(bounds.height) * 0.42)
         yarn = Yarn(at: middle, bounds: yarn.bounds)
         ball.forget()
+        wake()
     }
 
     /// Rolls the ball a little, to show what can be dragged.
-    func nudge() { yarn.bat(YarnWindow.push() * 0.7) }
+    func nudge() { yarn.bat(YarnWindow.push() * 0.7); wake() }
 
     #if DEBUG
     /// The same as the mouse button, for a scripted pointer.
