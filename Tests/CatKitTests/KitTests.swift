@@ -187,14 +187,20 @@ import Testing
             var laser = Laser(color)
             laser.edgeStyle = style; laser.edgeColor = edge
             laser.jump(to: shape)
-            #expect(abs(laser.ink.x - laser.rim.x) + abs(laser.ink.y - laser.rim.y) + abs(laser.ink.z - laser.rim.z) > 0.6, "the outline sets it off")
+            let contrast: Float = simd_reduce_add(simd_abs(laser.ink - laser.rim))
+            #expect(contrast > 0.6, "the outline sets it off")
             let side = Int(Laser.reach) * 8, c = CGContext.canvas(width: side, height: side)!
             c.translateBy(x: CGFloat(side / 2), y: CGFloat(side / 2))
             c.scaleBy(x: 4, y: 4)
             laser.draw(in: c)
             let d = c.makeImage()!.dataProvider!.data! as Data, i = side / 2 * c.bytesPerRow + side / 2 * 4
-            #expect(simd_reduce_max(simd_abs(Vec3(Float(d[i + 2]), Float(d[i + 1]), Float(d[i])) / 255 - color)) < 0.03)
-            for k in 0..<side { for j in [k * 4, (side - 1) * c.bytesPerRow + k * 4, k * c.bytesPerRow, k * c.bytesPerRow + (side - 1) * 4] { #expect(d[j + 3] < 6, "a soft edge isn't cut off") } }
+            let seen = Vec3(Float(d[i + 2]), Float(d[i + 1]), Float(d[i])) / 255, off: Float = simd_reduce_max(simd_abs(seen - color))
+            #expect(off < 0.03)
+            let row = c.bytesPerRow, last = side - 1
+            for k in 0..<side {
+                let border: [Int] = [k * 4, last * row + k * 4, k * row, k * row + last * 4]
+                for j in border { #expect(d[j + 3] < 6, "a soft edge isn't cut off") }
+            }
         } }
     }
 
