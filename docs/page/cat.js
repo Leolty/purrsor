@@ -102,6 +102,37 @@ function tap(pet, swat, u) {
 
 // MARK: Bones
 
+/** Both front paws on something that is being dragged. `pull` stretches it out, `up` is 1 when it hangs from it. */
+function hold(pet, u, pull, up, steps) {
+  const low = pose(pet, 'stretch', u), change = (p, changes, t = 1) => { for (const [name, v] of Object.entries(changes)) p[C[name]] += v * t; };
+  change(low, {
+    frontLeftF: 0.34, frontRightF: 0.34, chestF: 0.20, chestU: -0.05, chestR: -0.05, headF: 0.27, headU: -0.05, headPitch: 6, earSpread: 18,
+    pelvisF: -0.30, pelvisU: -0.33, pelvisR: -0.05, hindLeftF: -1.02, hindRightF: -0.80, hindLeftL: 0.08, hindRightL: -0.10, tailRoot: 16, tailTip: -26, tailU: 0.06,
+  }, pull);
+  const high = low.slice(), chest = 0.92 + 0.12 * pull;
+  Object.entries({
+    chestF: 0.16, chestU: chest, headF: 0.24, headU: chest + 0.38, headPitch: 14, pelvisF: -0.20 - 0.06 * pull, pelvisU: 0.60,
+    frontLeftF: 0.42, frontRightF: 0.42, frontLeftL: 0.60, frontRightL: -0.60, frontLeftU: chest + 1.0, frontRightU: chest + 1.0,
+    hindLeftF: -0.30 - 0.75 * pull, hindRightF: -0.26 - 0.35 * pull, tailRoot: 150 + 20 * pull, tailTip: 100 + 40 * pull,
+  }).forEach(([name, v]) => { high[C[name]] = v; });
+  const p = mixed(low, high, up);
+  for (const [foot, delay] of [[C.hindLeftF, 0], [C.hindRightF, 0.5]]) {
+    p[foot] += 0.20 * steps.size * wave(steps.phase + delay + 0.25);
+    p[foot + 2] += 0.14 * steps.size * Math.max(0, -wave(steps.phase + delay));
+  }
+  return p;
+}
+
+/** Where the paws are that hold something. */
+const grip = (pet, p) => { const { leg, limb } = pet.build, at = i => [p[i], p[i + 1], p[i + 2] + leg[2]]; return add(mixed(at(C.frontLeftF), at(C.frontRightF), 0.5), [limb[3], 0, 0]); };
+
+/** Digs its paws in to stop after a run. */
+function skidding(pet) {
+  const p = pose(pet, 'idle', 0);
+  Object.entries({ pelvisF: 0.10, pelvisU: -0.19, chestF: -0.13, chestU: 0.01, headF: -0.15, headU: 0.02, headPitch: 9, earSpread: 12, frontLeftF: 0.17, frontRightF: 0.24, hindLeftF: 0.36, hindRightF: 0.46, tailRoot: -20, tailTip: -26 }).forEach(([name, v]) => { p[C[name]] += v; });
+  return p;
+}
+
 const segments = 12;
 
 function skeleton(p, build) {
@@ -351,7 +382,9 @@ class Stance {
   reach(x, y) { return Math.max(this.from.reach(x, y), this.to?.reach(x, y) ?? 0); }
 }
 
-const bearing = 4, delay = 0.05, takeOff = 0.15, strollSpeed = 3.2;
+const bearing = 4, delay = 0.05, takeOff = 0.15, strollSpeed = 3.2, brakes = 12000, reaction = 0.09;
+/** How many points a pointer of some speed gets ahead of the cat. */
+const leadAt = (feel, pace) => feel.chase * 210 * (1 - Math.exp(-Math.max(0, pace - 260) / 1100));
 
 /** The nearest place where the whole cat is on the screen. */
 function inside(now, p, stance, height = 0) {
@@ -363,14 +396,19 @@ function inside(now, p, stance, height = 0) {
 /** Where the cat stands: behind the pointer while that moves, where it arrived when that stops, and beside it after a quiet moment. Never on it, and always on the screen. */
 class Chase {
   constructor(berth, now) {
-    this.side = 1; this.isRoofLow = false; this.orbit = 0; this.pull = 0; this.wasGoing = true;
+    this.side = 1; this.isRoofLow = false; this.orbit = 0; this.pull = 0; this.late = 0; this.top = 0; this.peak = 0; this.wasGoing = true;
     this.home = [0, 0]; this.spot = [0, 0];
     this.findHome(berth, now);
     this.spot = this.home;
   }
   get settled() { return 1 - Math.min(1, apart(this.spot, this.home)); }
   get homeHeading() { return this.side > 0 ? restHeading : 180 - restHeading; }
-  stay(p) { this.spot = p; this.orbit = 0; this.pull = 0; this.wasGoing = false; }
+  stay(p) { this.spot = p; this.orbit = 0; this.pull = 0; this.late = 0; this.top = 0; this.peak = 0; this.wasGoing = false; }
+  /** How far ahead a fast pointer gets. As soon as it slows down, the cat closes in. */
+  lead(dt, now) {
+    this.peak = Math.max(now.pace, this.peak * Math.exp(-dt * 2));
+    return leadAt(now.feel, now.pace) * ramp(0.4, 0.95, now.pace / Math.max(this.peak, 1));
+  }
   at(a) { return [Math.cos(radians(a)) * this.side, -Math.sin(radians(a))]; }
 
   findHome(berth, now) {
@@ -408,14 +446,23 @@ class Chase {
       return lerp(busy, walks > 0 ? lerp(calm, Math.max(calm, busy), walks) : calm, isSlow);
     };
     const quick = 10 * dt, step = size(moved), far = size(this.spot), isAtHome = now.goesHome ? 1 - ramp(0.05, 0.4, apart(this.spot, this.home)) : 0;
-    const enough = lerp(room(this.spot), size(this.home), isAtHome), extra = Math.max(0.012 * now.pace, delay * now.pace - enough * now.scale);
-    const wanted = enough + extra / now.scale, isBehind = far > wanted;
-    this.pull = clamp(this.pull + (far > wanted + 0.005 ? dt : -dt) / takeOff, 0, 1);
-    if (isBehind) {
-      const missing = far - wanted, sprint = missing * settle(dt, 12 * ease(now.eagerness)), arrives = missing * settle(dt, 25);
-      const closer = far - step * ease(this.pull) - Math.max(Math.min(quick, arrives), sprint);
-      this.spot = scale(this.spot, Math.max(wanted, closer) / far);
-    } else if (far < enough && isAtHome < 1 && isSlow > 0) {
+    const enough = lerp(room(this.spot), size(this.home), isAtHome), extra = Math.max(0.012 * now.pace, delay * now.pace - enough * now.scale, this.lead(dt, now));
+    const close = enough + 0.012 * now.pace / now.scale, wanted = enough + extra / now.scale, isBehind = far > close + 0.005;
+    this.late = isBehind ? Math.min(reaction, this.late + dt) : Math.max(0, this.late - dt * 0.5);
+    this.pull = clamp(this.pull + (isBehind && this.late >= reaction * Math.min(1, now.feel.chase) ? dt : -dt) / takeOff, 0, 1);
+    if (far > wanted && this.pull > 0) {
+      const missing = far - wanted, points = missing * now.scale, arrives = missing * settle(dt, 25), keepsUp = step * ease(this.pull), pace = keepsUp * now.scale / dt;
+      this.top = Math.max(this.top * Math.exp(-dt * 1.5), 350 + 8 * points);
+      const sprint = Math.min(Math.max(this.top - pace, 8 * points), Math.sqrt(2 * brakes * points), 25 * points) * ease(now.eagerness) * ease(this.pull);
+      const closer = Math.max(wanted, far - keepsUp - Math.max(Math.min(quick, arrives), sprint * dt / now.scale));
+      this.top = Math.max(this.top, (far - closer) * now.scale / dt);
+      this.spot = scale(this.spot, closer / far);
+    } else if (far > close && this.pull > 0 && wanted > close) {
+      const away = Math.max(0, -dot(moved, this.spot) / far), closer = far - away * ease(this.pull) * (far - close) / (wanted - close);
+      this.top = Math.max(this.top, (far - closer) * now.scale / dt);
+      this.spot = scale(this.spot, closer / far);
+    } else this.top *= Math.exp(-dt * 8);
+    if (far < enough && isAtHome < 1 && isSlow > 0) {
       const open = s => size(s) / room(s), { spot } = this;
       const slope = [(open(add(spot, [0.02, 0])) - open(sub(spot, [0.02, 0]))) / 0.04, (open(add(spot, [0, 0.02])) - open(sub(spot, [0, 0.02]))) / 0.04 - 0.25], steep = Math.max(size(slope), 0.05);
       const missing = Math.max(0, 1 - open(spot)) / steep;
@@ -428,7 +475,7 @@ class Chase {
   /** Walks around the pointer to the usual place, without hurry. */
   stroll(dt, berth, now) {
     const angleOf = p => degrees(Math.atan2(-p[1], p[0] * this.side)), goal = angleOf(this.home), far = size(this.spot);
-    const room = d => { const back = scale(d, -1); return berth.distance(back, minding(back, this.homeHeading), now.margin, 0); };
+    const room = d => { const back = scale(d, -1); return berth.distance(back, this.homeHeading, now.margin, 0); };
     let angle = angleOf(this.spot);
     if (this.isRoofLow) { if (angle > 100) angle -= 360; } else if (angle < -130) angle += 360;
     const parts = 24, part = (angle - goal) / parts, place = a => { const d = this.at(a); return scale(d, room(d)); };
@@ -446,7 +493,7 @@ class Chase {
 
 // MARK: The cat
 
-const standardScale = 40.5, gap = 6, lingers = 1.1, sitsAfter = 3, liesDownAfter = 5.2;
+const standardScale = 40.5, gap = 6, lingers = 0.6, leaps = 420, sitsAfter = 3, liesDownAfter = 5.2;
 export const dotRadius = 5.1;
 const overlays = (() => {
   const face = ['headYaw', 'headPitch', 'headRoll', 'eyes', 'mouth', 'earSpread'], left = ['frontLeftF', 'frontLeftL', 'frontLeftU'], right = ['frontRightF', 'frontRightL', 'frontRightU'];
@@ -457,13 +504,15 @@ const overlays = (() => {
 /** The cat that is after the pointer. Tell it what happened, step it once per frame, then ask it for a picture. Positions are in points. */
 export class Cat {
   size = 1; shrink = 1; pointerWidth = dotRadius; yard = null; naps = true; calm = false;
-  isLoading = false; isDragging = false;
+  isLoading = false; isDragging = false; isHolding = false; isOverText = false;
+  /** The same three numbers as in the app's settings. */
+  feel = { chase: 1, stretch: 1, turn: 0.6 };
   #pet; #berth;
 
   constructor(at, pet = pets[0]) {
     this.#pet = pet; this.#berth = new Berth(data.berth);
     this.pointer = at; this.body = new Spring2(at); this.facing = new Spring(restHeading); this.zoom = new Spring(1); this.leap = new Spring2();
-    this.waits = { from: 'idle', to: 'idle', t: 1 }; this.stretch = 0; this.stride = 0; this.gait = 1; this.clock = 0; this.woke = -10; this.rolling = 0; this.takes = 0; this.loadingUntil = 0;
+    this.waits = { from: 'idle', to: 'idle', t: 1 }; this.stretch = 0; this.stride = 0; this.gait = 1; this.rush = 0; this.skid = new Spring(); this.speed = 0; this.way = [0, 0]; this.drawn = new Spring(); this.hang = 0; this.hind = 0; this.clock = 0; this.woke = -10; this.rolling = 0; this.takes = 0; this.loadingUntil = 0;
     this.base = 'idle'; this.baseTime = 0; this.action = null; this.actionTime = 0; this.cues = []; this.composed = '';
     this.shown = pose(pet, 'idle', 0); this.fade = this.shown.map(() => 0); this.fadeAge = 1; this.pressedAt = at;
     this.jump(at);
@@ -485,7 +534,7 @@ export class Cat {
   get situation() {
     const { waits } = this, pet = this.#pet;
     return {
-      pointer: this.pointer, scale: this.scale, margin: this.room / this.scale, pace: this.pace, heading: this.facing.x, stride: this.stride, eagerness: this.eagerness, goesHome: this.goesHome, yard: this.yard,
+      pointer: this.pointer, scale: this.scale, margin: this.room / this.scale, pace: this.pace, heading: this.facing.x, stride: this.stride, eagerness: this.eagerness, goesHome: this.goesHome, feel: this.feel, yard: this.yard,
       stance: heading => { const outline = clip => new Silhouette({ pose: pose(pet, clip, 0.25), heading, pet }); return waits.t === 1 ? new Stance(outline(waits.to), null, 1) : new Stance(outline(waits.from), outline(waits.to), waits.t); },
     };
   }
@@ -495,13 +544,15 @@ export class Cat {
     if (event !== 'perform') this.rest = 0;
     switch (event) {
       case 'press':
-        this.quiet = 0; this.held = true; this.pressedAt = this.pointer;
+        this.quiet = 0;
+        if (this.isHolding) return;
+        this.held = true; this.pressedAt = this.pointer; this.pressedText = this.isOverText;
         if (this.action in swats && this.actionTime < 0.3) return;
         this.start(detail ?? 'left');
         break;
       case 'release': this.quiet = 0; this.held = false; this.isDragging = false; break;
       case 'scroll':
-        if (this.calm) return;
+        if (this.calm || this.isHolding) return;
         this.rolling = this.clock + 0.12;
         if (this.action !== 'roll') this.start('roll');
         break;
@@ -537,7 +588,8 @@ export class Cat {
     this.chase = new Chase(this.#berth, this.situation);
     this.body.snap(add(p, scale(this.chase.home, this.scale)));
     this.facing.snap(this.chase.homeHeading);
-    this.action = null; this.takes++; this.isMoving = false; this.isRunning = false; this.held = false; this.isDragging = false; this.isLoading = false; this.isLoadingWanted = false;
+    this.action = null; this.takes++; this.isMoving = false; this.isRunning = false; this.held = false; this.isDragging = false; this.isHolding = false; this.isLoading = false; this.isLoadingWanted = false;
+    this.way = [0, 0]; this.drawn.snap(0); this.skid.snap(0); this.rush = 0; this.speed = 0;
   }
 
   step(elapsed, p) {
@@ -559,11 +611,14 @@ export class Cat {
       if (apart(p, this.camp) > 14) { this.goesHome = false; this.quiet = 0; this.camp = p; }
     } else {
       if (apart(p, this.camp) > 4) { this.camp = p; this.quiet = 0; } else this.quiet += dt;
-      if (this.quiet >= lingers) { this.goesHome = true; this.camp = p; }
+      if (this.quiet >= this.feel.turn + lingers) { this.goesHome = true; this.camp = p; }
     }
     if (this.isLoading && !this.isLoadingWanted && this.clock > this.loadingUntil) { this.isLoading = false; this.rest = 0; }
     this.zoom.step(this.size * this.shrink, 14, dt);
-    this.follow(dt, moved);
+    this.way = mixed(this.way, scale(moved, 1 / dt), settle(dt, 14));
+    const holds = this.isDragging && !this.pressedText && !this.isBusy;
+    if (holds !== this.isHolding) { if (holds) this.grab(); else this.letGo(); }
+    if (this.isHolding) this.hangOn(dt); else this.follow(dt, moved);
     this.pounce(dt);
     this.advance(dt);
     this.choose();
@@ -577,6 +632,42 @@ export class Cat {
     const now = isStretching ? 'stretch' : { sit: 'sit', loading: 'sit', lieDown: 'sleep', sleep: 'sleep' }[this.base] ?? 'idle';
     if (now !== waits.to) this.waits = { from: waits.t > 0.5 ? waits.to : waits.from, to: now, t: 0 };
     this.waits.t = this.isMoving ? 1 : Math.min(1, this.waits.t + dt / (isStretching ? 0.7 : 0.4));
+  }
+
+  /** Leaps onto what is being dragged. */
+  grab() {
+    this.isHolding = true;
+    if (this.action in swats || this.action === 'roll' || this.action === 'wake') this.action = null;
+    this.takes++;
+    this.isMoving = false; this.isRunning = false; this.goesHome = false; this.drawn.snap(0); this.skid.snap(0); this.hind = 0; this.stretch = 0;
+    const from = this.position;
+    this.hangOn(0);
+    this.leap.snap(scale(sub(from, this.body.position), 1 / this.scale));
+  }
+
+  letGo() {
+    this.isHolding = false; this.takes++;
+    this.body.snap(this.position); this.leap.snap([0, 0]);
+    this.chase.stay(scale(sub(this.body.position, this.pointer), 1 / this.scale));
+    this.lead = [0, 0]; this.quiet = 0; this.goesHome = false; this.stride = 0; this.rush = 0; this.speed = 0;
+  }
+
+  /** Keeps its paws on the pointer. The rest of the cat comes after them, and the faster it goes, the longer it gets. */
+  hangOn(dt) {
+    const pace = size(this.way);
+    this.drawn.step(this.feel.stretch * (1 - Math.exp(-pace / 650)), 15, dt, 0.55);
+    if (pace > 40 && dt > 0) this.turn(towards(this.way), Math.min(15, 2 + pace / this.scale * 0.9), dt);
+    this.hang += (ramp(0.35, 0.92, -Math.sin(radians(this.facing.x))) - this.hang) * (dt > 0 ? settle(dt, 16) : 1);
+    this.hind = fract(this.hind + dt * (1.2 + 3 * saturate(pace / 700)));
+    const paws = times(camera(this.facing.x), grip(this.#pet, this.holding));
+    this.body.snap(sub(this.pointer, scale([paws[0], -paws[1]], this.scale)));
+    this.chase.stay(scale(sub(this.body.position, this.pointer), 1 / this.scale));
+    this.eagerness = 1;
+  }
+
+  get holding() {
+    const pace = size(this.way), pull = this.drawn.x;
+    return hold(this.#pet, this.base === 'stretch' ? this.baseTime : 0, Math.max(-0.2, pull), this.hang, { phase: this.hind, size: ramp(20, 120, pace) * (1 - 0.7 * saturate(pull)) });
   }
 
   follow(dt, moved) {
@@ -598,34 +689,37 @@ export class Cat {
     this.lead = mixed(this.lead, scale(goes, 2 / omega / dt), settle(dt, 20));
     body.step(add(add(pointer, scale(chase.spot, this.scale)), this.lead), omega, dt);
 
-    const v = body.velocity, speed = size(v) / this.size;
-    this.isMoving = speed > (this.isMoving ? 14 : 34);
-    this.isRunning = this.isMoving && speed > (this.isRunning ? 340 : 430);
+    const v = body.velocity, last = this.speed, steps = size(v) / this.size;
+    this.speed = size(v);
+    this.isMoving = steps > (this.isMoving ? 9 : this.still < 0.3 ? 22 : 34);
+    this.isRunning = this.isMoving && this.speed > (this.isRunning ? 340 : 430);
     this.stride += ((this.isRunning ? 1 : 0) - this.stride) * settle(dt, 14);
-    this.gait += (ramp(0, 90, speed) - this.gait) * settle(dt, 18);
+    this.gait += (ramp(0, 90, steps) - this.gait) * settle(dt, 18);
+    this.rush += (ramp(600, 2400, this.speed) - this.rush) * settle(dt, 12);
+    const slows = ramp(2000, 5500, (last - this.speed) / dt) * ramp(90, 260, this.speed) * (1 - ramp(200, 600, this.pace));
+    this.skid.step(this.calm ? 0 : slows, slows > this.skid.x ? 45 : 13, dt, 0.6);
     const ahead = sub(pointer, body.position);
-    if (this.goesHome) {
-      const way = minding(ahead, chase.homeHeading), arrives = ramp(0, 0.7, chase.settled);
-      this.turn(way + wrap(chase.homeHeading - way) * arrives, lerp(6, 9, arrives), dt);
-    } else if (speed > 90 && dot(v, ahead) > 0) this.turn(towards(v), 17, dt);
+    if (this.goesHome) this.turn(chase.homeHeading, 9, dt);
+    else if (this.quiet >= this.feel.turn && steps < 90) this.turn(chase.homeHeading, 16, dt);
+    else if (steps > 90 && dot(v, ahead) > 0) this.turn(towards(v), 17, dt);
     else this.turn(minding(ahead, this.facing.x), 13, dt);
   }
 
   /** Jumps at the pointer to swat at it, from wherever it is and whichever way it looks, and back. */
   pounce(dt) {
     let goal = null;
-    if (this.action in swats && !this.goesHome) {
+    if (this.action in swats && !this.goesHome && !this.isHolding) {
       if (this.actionTime < 0.62) {
         const { low, high } = reachOf(this.#pet, this.action), view = camera(this.facing.x), from = times(view, low), to = times(view, high), aim = scale(sub(this.pointer, this.body.position), 1 / this.scale);
         const wanted = clamp((-aim[1] - from[1]) / Math.max(0.1, to[1] - from[1]), 0, 1);
         this.stretch = this.actionTime * clips[this.action].duration < 0.02 ? wanted : this.stretch + (wanted - this.stretch) * settle(dt, 25);
         const paw = mixed(from, to, this.stretch);
         goal = [aim[0] - paw[0], aim[1] + paw[1]];
-        const far = size(goal);
-        if (far > 2.8) goal = scale(goal, 2.8 / far);
+        const far = size(goal), most = this.eagerness < 1 ? 2.8 : Math.max(2.8, leaps / this.scale);
+        if (far > most) goal = scale(goal, most / far);
       }
     } else this.stretch = 0;
-    this.leap.step(goal ?? [0, 0], goal ? 40 : 13, dt);
+    this.leap.step(goal ?? [0, 0], this.isHolding ? 24 : goal ? 40 : 13, dt);
     if (!goal && size(this.leap.position) < 0.002 && size(this.leap.velocity) < 0.02) this.leap.snap([0, 0]);
   }
 
@@ -633,9 +727,9 @@ export class Cat {
   turn(target, omega, dt) {
     const f = this.facing;
     let d = wrap(target - f.x);
-    if (Math.abs(d) > 150 && Math.abs(f.v) < 200) {
+    if (Math.abs(d) > 150) {
       const other = d - (d > 0 ? 360 : -360);
-      if (Math.abs(wrap(f.x + other / 2 - 90)) < Math.abs(wrap(f.x + d / 2 - 90))) d = other;
+      if (Math.abs(f.v) < 200 ? Math.abs(wrap(f.x + other / 2 - 90)) < Math.abs(wrap(f.x + d / 2 - 90)) : other * f.v > 0) d = other;
     }
     f.step(f.x + d, omega, dt);
     f.x = wrap(f.x);
@@ -648,8 +742,7 @@ export class Cat {
     }
     const { base } = this;
     if (base === 'walk' || base === 'run') {
-      const rate = size(this.body.velocity) / ((base === 'run' ? 3.0 : 0.95) * this.scale);
-      this.baseTime = fract(this.baseTime + dt * (base === 'run' ? clamp(rate, 2.2, 3.3) : clamp(rate, 1.0, 2.3)));
+      this.baseTime = fract(this.baseTime + dt * (base === 'run' ? 2.6 + 2.6 * Math.pow(saturate((this.speed - 340) / 2200), 0.6) : 0.9 + 2.3 * Math.pow(saturate(this.speed / 430), 0.7)));
     } else {
       this.baseTime += dt / clips[base].duration;
       if (this.baseTime >= 1) this.baseTime = clips[base].loops || base === 'stretch' ? fract(this.baseTime) : 1;
@@ -660,9 +753,9 @@ export class Cat {
   choose() {
     const { base, rest } = this;
     let next;
-    if (this.isMoving) next = this.isRunning ? 'run' : 'walk';
+    if (this.isHolding) next = 'stretch';
+    else if (this.isMoving) next = this.isRunning ? 'run' : 'walk';
     else if (this.isLoading) next = 'loading';
-    else if (this.isDragging) next = 'stretch';
     else if (rest < sitsAfter) {
       next = 'idle';
       if (this.clock - this.woke < 1.6 && this.still > 0.12 && !this.action) { this.woke = -10; this.start('wake', 0.30); }
@@ -678,13 +771,16 @@ export class Cat {
   /** Works out the pose. Whenever the cat changes what it does, the difference to the last pose fades away over a few frames, so nothing ever jumps. */
   compose(dt) {
     const pet = this.#pet, { base, action } = this, whole = [C.happy, C.dizzy, C.ball];
-    let target = pose(pet, base, this.baseTime);
+    let target = this.isHolding ? this.holding : pose(pet, base, this.baseTime);
     if (base === 'walk' && this.gait < 1) target = mixed(pose(pet, 'idle', 0), target, lerp(0.25, 1, this.gait));
+    if (base === 'run' && this.rush > 0) target = mixed(pose(pet, 'idle', 0), target, 1 + 0.2 * this.rush);
+    if (!this.isHolding && Math.abs(this.skid.x) > 0.001) target = mixed(target, skidding(pet), this.skid.x);
+    const isPartial = this.isHolding || this.isMoving && size(this.leap.position) < 1;
     if (action) {
-      const plain = pose(pet, action, this.actionTime), top = this.stretch > 0 ? mixed(plain, tap(pet, action, this.actionTime), this.stretch) : plain, weights = this.isMoving && overlays[action];
+      const plain = pose(pet, action, this.actionTime), top = this.stretch > 0 ? mixed(plain, tap(pet, action, this.actionTime), this.stretch) : plain, weights = isPartial && overlays[action];
       if (weights) { target = target.map((x, i) => x + (top[i] - x) * weights[i]); for (const c of whole) target[c] = top[c]; } else target = top;
     }
-    const composed = `${base} ${this.takes} ${this.isMoving}`;
+    const composed = `${base} ${this.takes} ${this.isMoving} ${isPartial && !!action}`;
     if (composed !== this.composed) {
       this.composed = composed;
       this.fade = sub(this.shown, target);

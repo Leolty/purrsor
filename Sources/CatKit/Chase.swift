@@ -44,6 +44,7 @@ struct Chase {
         var eagerness: Float
         /// Whether it is time to go to the usual place, or to stay there.
         var goesHome: Bool
+        var feel: Feel
         /// The outline it has when it waits and looks in some direction.
         var stance: (_ heading: Float) -> Stance
         /// The corners of the screen, in points.
@@ -60,10 +61,14 @@ struct Chase {
 
     /// Which way from the pointer the cat waits: to the side, a touch higher. In degrees, counted over the top.
     static let bearing: Float = 4
-    /// How many seconds it runs behind a fast pointer.
+    /// How many seconds it runs behind a fast pointer at the very least.
     static let delay: Float = 0.05
     /// How many seconds it takes to get up to full speed.
     static let takeOff: Float = 0.15
+    /// How hard it brakes at the end of a run, in points per second, per second.
+    static let brakes: Float = 12000
+    /// How many seconds pass before it notices that the pointer has set off.
+    static let reaction: Float = 0.09
     /// How fast it strolls home, in cat units per second.
     static let stroll: Float = 3.2
 
@@ -76,6 +81,9 @@ struct Chase {
     private var isRoofLow = false      // too close to the top of the screen to walk behind the pointer
     private var orbit: Float = 0       // how fast it is walking around the pointer
     private var pull: Float = 0        // 1 once it is in full pursuit, so that it takes off instead of being yanked along
+    private var late: Float = 0        // how long it has been falling behind, up to its reaction time
+    private var top: Float = 0         // how fast it has been running, in points per second
+    private var peak: Float = 0        // how fast the pointer has been
     private var wasGoing = true
 
     init(_ berth: Berth, _ now: Situation) {
@@ -92,7 +100,7 @@ struct Chase {
     var homeHeading: Float { side > 0 ? Cat.restHeading : 180 - Cat.restHeading }
 
     /// Stays where it is and lets the pointer go.
-    mutating func stay(at p: Vec2) { spot = p; orbit = 0; pull = 0; wasGoing = false }
+    mutating func stay(at p: Vec2) { spot = p; orbit = 0; pull = 0; late = 0; top = 0; peak = 0; wasGoing = false }
 
     private static func bearing(_ d: Vec2) -> Float { degrees(atan2(-d.y, d.x)) }
     /// The direction at an angle that counts from the side where the cat waits.
@@ -126,6 +134,12 @@ struct Chase {
         home = now.inside(place(a), there, height: berth.height)
     }
 
+    /// How far ahead a fast pointer gets, in points. As soon as it slows down, the cat sees its chance and closes in.
+    private mutating func lead(_ dt: Float, _ now: Situation) -> Float {
+        peak = max(now.pace, peak * exp(-dt * 2))
+        return now.feel.lead(at: now.pace) * ramp(0.4, 0.95, now.pace / max(peak, 1))
+    }
+
     /// Moves on by one frame, in which the pointer has moved by `moved` cat units.
     mutating func step(_ dt: Float, _ moved: Vec2, _ berth: Berth, _ now: Situation) {
         // It stays where it is while the pointer moves on ...
@@ -147,16 +161,32 @@ struct Chase {
         let far = simd_length(spot)
         let isAtHome: Float = now.goesHome ? 1 - ramp(0.05, 0.4, simd_distance(spot, home)) : 0
         // At speed it leaves a little more room, because it cannot stop as suddenly as a hand.
-        let enough: Float = lerp(room(spot), simd_length(home), isAtHome), extra: Float = max(0.012 * now.pace, Chase.delay * now.pace - enough * now.scale)
-        let wanted: Float = enough + extra / now.scale, isBehind = far > wanted
+        let enough: Float = lerp(room(spot), simd_length(home), isAtHome), extra: Float = max(0.012 * now.pace, Chase.delay * now.pace - enough * now.scale, lead(dt, now))
+        let close: Float = enough + 0.012 * now.pace / now.scale, wanted: Float = enough + extra / now.scale
         // A cat that waits is never exactly where it should be. That must not count as a pursuit, or it would sometimes start with a jerk.
-        pull = clamp(pull + (far > wanted + 0.005 ? dt : -dt) / Chase.takeOff, 0, 1)
-        if isBehind {
+        // And nobody sets off in the same instant as the hand.
+        let isBehind = far > close + 0.005
+        late = isBehind ? min(Chase.reaction, late + dt) : max(0, late - dt * 0.5)
+        pull = clamp(pull + (isBehind && late >= Chase.reaction * min(1, now.feel.chase) ? dt : -dt) / Chase.takeOff, 0, 1)
+        if far > wanted, pull > 0 {
             // ... until it has fallen too far behind.
-            let missing: Float = far - wanted, sprint: Float = missing * (1 - exp(-dt * 12 * ease(now.eagerness))), arrives: Float = missing * (1 - exp(-dt * 25))
-            let closer: Float = far - step * ease(pull) - max(min(quick, arrives), sprint)
-            spot *= max(wanted, closer) / far
-        } else if far < enough, isAtHome < 1, isSlow > 0 {
+            let missing: Float = far - wanted, points: Float = missing * now.scale, arrives: Float = missing * (1 - exp(-dt * 25))
+            // Once it is running, it keeps up its speed until it is close, and brakes at the last moment.
+            let keepsUp: Float = step * ease(pull), pace: Float = keepsUp * now.scale / dt
+            top = max(top * exp(-dt * 1.5), 350 + 8 * points)
+            let sprint: Float = min(max(top - pace, 8 * points), (2 * Chase.brakes * points).squareRoot(), 25 * points) * ease(now.eagerness) * ease(pull)
+            let closer: Float = max(wanted, far - keepsUp - max(min(quick, arrives), sprint * dt / now.scale))
+            top = max(top, (far - closer) * now.scale / dt)
+            spot *= closer / far
+        } else if far > close, pull > 0, wanted > close {
+            // The pointer is getting away. The cat sets off after it, slowly at first, and is as fast as it once it is as far behind as it should be.
+            let away: Float = max(0, -simd_dot(moved, spot) / far), closer: Float = far - away * ease(pull) * (far - close) / (wanted - close)
+            top = max(top, (far - closer) * now.scale / dt)
+            spot *= closer / far
+        } else {
+            top *= exp(-dt * 8)
+        }
+        if far < enough, isAtHome < 1, isSlow > 0 {
             // It gets out of the way of a slow pointer, by the nearest side and rather behind it than in front. A fast one may run right through between its legs.
             func open(_ s: Vec2) -> Float { simd_length(s) / room(s) }
             let e = Vec2(0.02, 0), n = Vec2(0, 0.02)
@@ -174,7 +204,7 @@ struct Chase {
     /// Walks around the pointer to the usual place, without hurry: behind the pointer if it comes from the other side, straight up if it comes from below. Under a low roof it passes in front.
     private mutating func stroll(_ dt: Float, _ berth: Berth, _ now: Situation) {
         let mirror = Vec2(side, 1), goal = Chase.bearing(home * mirror), far = simd_length(spot)
-        func room(_ d: Vec2) -> Float { berth.distance(-d, heading: Berth.minding(-d, from: homeHeading), margin: now.margin, stride: 0) }
+        func room(_ d: Vec2) -> Float { berth.distance(-d, heading: homeHeading, margin: now.margin, stride: 0) }
         var angle = Chase.bearing(spot * mirror)
         if isRoofLow { if angle > 100 { angle -= 360 } } else if angle < -130 { angle += 360 }
         let parts = 24, part = (angle - goal) / Float(parts)

@@ -33,8 +33,10 @@ public struct Cat {
     public static let restHeading: Float = 135
     /// Points between the edge of the pointer and the cat's outline, at normal size. It is the same in every pose.
     public static let gap: Float = 6
-    /// Seconds the cat stays where it arrived before it strolls home. A click is likely until then.
-    public static let lingers: Float = 1.1
+    /// Seconds the cat stays where it arrived, after it has turned round, before it strolls home.
+    public static let lingers: Float = 0.6
+    /// The farthest it leaps at the pointer, in points. While it is after a fast one it is that far behind at times.
+    public static let leaps: Float = 420
     /// Seconds without anything happening until the cat sits, lies down and is asleep.
     public static let sitsAfter: Float = 3, liesDownAfter: Float = 5.2
 
@@ -51,6 +53,9 @@ public struct Cat {
     public var naps = true
     /// Leaves out rolling and spinning, for people who have asked their Mac for less motion.
     public var calm = false
+    public var feel = Feel()
+    /// Whether the pointer is over text. A drag that starts there selects words, and the cat stays away from them instead of holding on.
+    public var isOverText = false
     /// Who it is. The cat by default.
     public var pet = Pet.black { didSet { if pet.shape != oldValue.shape { berth = Berth.of(pet) } } }
 
@@ -66,7 +71,10 @@ public struct Cat {
     public var clip: Clip { action ?? base }
     public var progress: Float { action == nil ? baseTime : actionTime }
     public private(set) var isLoading = false
+    /// Something is being dragged.
     public private(set) var isDragging = false
+    /// The cat has its paws on it.
+    public private(set) var isHolding = false
     /// From 0 to 1: how far the cat is from its place beside the pointer, for people who want to see the dot only then.
     public private(set) var dot: Float = 0
     /// True while the cat stays where it is and lets the pointer go.
@@ -95,11 +103,18 @@ public struct Cat {
     private var rest: Float = 0       // seconds since anything happened
     private var eagerness: Float = 1  // 0 just after being busy, so that the cat runs back instead of teleporting
     private var clock: Float = 0
-    private var held = false
+    private var held = false, pressedText = false
     private var pressedAt = Vec2.zero
+    private var way = Vec2.zero       // the velocity of what it holds, smoothed
+    private var pull = Spring()       // 1 when that stretches it out
+    private var hang: Float = 0       // 1 when it hangs from it
+    private var hind: Float = 0       // where its hind feet are in their stride meanwhile
     private var isMoving = false, isRunning = false
     private var stride: Float = 0     // 1 while running, when the paws reach further out
     private var gait: Float = 1       // 1 at a brisk walk. When it goes slower, it takes smaller steps
+    private var rush: Float = 0       // 1 in a wild gallop
+    private var skid = Spring()       // 1 while it digs its paws in to stop
+    private var speed: Float = 0      // in points per second
     private var woke: Float = -10     // when the cat was last startled out of its sleep
 
     private var base = Clip.idle, baseTime: Float = 0
@@ -110,7 +125,7 @@ public struct Cat {
     private var shown = Clip.idle.pose(at: 0)
     private var fade = Pose.Storage.zero, fadeAge: Float = 1
     private var takes = 0             // counts actions, so that starting the same one again also counts as a change
-    private var composed: (Clip, Int, Bool) = (.idle, 0, false)
+    private var composed: (Clip, Int, Bool, Bool) = (.idle, 0, false, false)
     private var cues: [Cue] = []
 
     public init(at pointer: Vec2) {
@@ -118,13 +133,13 @@ public struct Cat {
         anchor = pointer
         camp = pointer
         body = Spring2(pointer)
-        chase = Chase(berth, .init(pointer: pointer, scale: Cat.standardScale, margin: 0.2, pace: 0, heading: Cat.restHeading, stride: 0, eagerness: 1, goesHome: true, stance: { Stance(from: CatFrame(.black, .idle, at: 0.25, heading: $0).silhouette, to: nil, t: 1) }))
+        chase = Chase(berth, .init(pointer: pointer, scale: Cat.standardScale, margin: 0.2, pace: 0, heading: Cat.restHeading, stride: 0, eagerness: 1, goesHome: true, feel: Feel(), stance: { Stance(from: CatFrame(.black, .idle, at: 0.25, heading: $0).silhouette, to: nil, t: 1) }))
         jump(to: pointer)
     }
 
     /// What decides where the cat goes.
     private var situation: Chase.Situation {
-        .init(pointer: pointer, scale: scale, margin: room / scale, pace: pace, heading: facing.x, stride: stride, eagerness: eagerness, goesHome: goesHome, stance: { [pet, waits] heading in
+        .init(pointer: pointer, scale: scale, margin: room / scale, pace: pace, heading: facing.x, stride: stride, eagerness: eagerness, goesHome: goesHome, feel: feel, stance: { [pet, waits] heading in
             func outline(_ pose: Clip) -> Silhouette { CatFrame(pet, pose, at: 0.25, heading: heading).silhouette }
             return waits.t == 1 ? Stance(from: outline(waits.to), to: nil, t: 1) : Stance(from: outline(waits.from), to: outline(waits.to), t: waits.t)
         }, yard: yard)
@@ -139,8 +154,10 @@ public struct Cat {
         case .press(let paw):
             rest = 0
             quiet = 0
+            if isHolding { return }  // its paws are full
             held = true
             pressedAt = pointer
+            pressedText = isOverText
             // A second click while the paw is still going up belongs to the same swat.
             if let a = action, a.isSwat, actionTime < 0.3 { return }
             start(paw == .left ? .left : paw == .right ? .right : .both)
@@ -151,7 +168,7 @@ public struct Cat {
             isDragging = false
         case .scroll:
             rest = 0
-            guard !calm else { return }
+            guard !calm, !isHolding else { return }
             rolling = clock + 0.12
             if action != .roll { start(.roll) }
         case .volume:
@@ -204,7 +221,8 @@ public struct Cat {
         chase = Chase(berth, situation)
         body.snap(to: p + chase.home * scale)
         facing.snap(to: chase.homeHeading)
-        action = nil; takes += 1; isMoving = false; held = false; isDragging = false; isLoading = false; isLoadingWanted = false
+        action = nil; takes += 1; isMoving = false; held = false; isDragging = false; isHolding = false; isLoading = false; isLoadingWanted = false
+        way = .zero; pull.snap(to: 0); skid.snap(to: 0); rush = 0; speed = 0
     }
 
     // MARK: Every frame
@@ -235,12 +253,16 @@ public struct Cat {
             if simd_distance(p, camp) > 14 { goesHome = false; quiet = 0; camp = p }
         } else {
             if simd_distance(p, camp) > 4 { camp = p; quiet = 0 } else { quiet += dt }
-            if quiet >= Cat.lingers { goesHome = true; camp = p }
+            if quiet >= feel.turn + Cat.lingers { goesHome = true; camp = p }
         }
         if isLoading, !isLoadingWanted, clock > loadingUntil { isLoading = false; rest = 0 }
         zoom.step(to: size * shrink, omega: 14, dt: dt)
 
-        follow(dt, moved)
+        way += (moved / dt - way) * (1 - exp(-dt * 14))
+        let holds = isDragging && !pressedText && !isBusy
+        if holds != isHolding { if holds { grab() } else { letGo() } }
+
+        if isHolding { hang(on: dt) } else { follow(dt, moved) }
         pounce(dt)
         advance(dt)
         choose()
@@ -259,6 +281,53 @@ public struct Cat {
         if pose != waits.to { waits = (waits.t > 0.5 ? waits.to : waits.from, pose, 0) }
         waits.t = isMoving ? 1 : min(1, waits.t + dt / (isStretching ? 0.7 : 0.4))
     }
+
+    // MARK: Holding on
+
+    /// Leaps onto what is being dragged.
+    private mutating func grab() {
+        isHolding = true
+        if action?.isSwat == true || action == .roll || action == .wake { action = nil }
+        takes += 1
+        isMoving = false; isRunning = false; goesHome = false
+        pull.snap(to: 0); skid.snap(to: 0); hind = 0; stretch = 0
+        let from = position
+        hang(on: 0)
+        leap.snap(to: (from - body.position) / scale)
+    }
+
+    /// Lets go, and steps back from it.
+    private mutating func letGo() {
+        isHolding = false
+        takes += 1
+        body.snap(to: position)
+        leap.snap(to: .zero)
+        chase.stay(at: (body.position - pointer) / scale)
+        lead = .zero; quiet = 0; goesHome = false; stride = 0; rush = 0; speed = 0
+    }
+
+    /// Keeps its paws on the pointer, whatever that does. The rest of the cat comes after them, and the faster it goes, the longer it gets.
+    private mutating func hang(on dt: Float) {
+        let pace = simd_length(way)
+        pull.step(to: feel.stretch * (1 - exp(-pace / 650)), omega: 15, zeta: 0.55, dt: dt)
+        // Like a trailer, it swings round behind whatever pulls it.
+        if pace > 40, dt > 0 { turn(to: Berth.towards(way), omega: min(15, 2 + pace / scale * 0.9), dt) }
+        let wanted = ramp(0.35, 0.92, -sin(radians(facing.x)))
+        hang += (wanted - hang) * (dt > 0 ? 1 - exp(-dt * 16) : 1)
+        hind = fract(hind + dt * (1.2 + 3 * saturate(pace / 700)))
+        let paws = Camera.basis(heading: facing.x) * pet.grip(holding)
+        body.snap(to: pointer - Vec2(paws.x, -paws.y) * scale)
+        chase.stay(at: (body.position - pointer) / scale)
+        eagerness = 1
+    }
+
+    /// The pose for that.
+    private var holding: Pose {
+        let pace = simd_length(way)
+        return pet.hold(at: base == .stretch ? baseTime : 0, pull: max(-0.2, pull.x), up: hang, steps: (hind, ramp(20, 120, pace) * (1 - 0.7 * saturate(pull.x))))
+    }
+
+    // MARK: Running after it
 
     /// Moves and turns the cat, unless it is busy with a trick.
     private mutating func follow(_ dt: Float, _ moved: Vec2) {
@@ -283,17 +352,23 @@ public struct Cat {
         lead += (2 / omega / dt * goes - lead) * (1 - exp(-dt * 20))
         body.step(to: pointer + chase.spot * scale + lead, omega: omega, dt: dt)
 
-        let v = body.velocity, speed = simd_length(v) / size
-        isMoving = speed > (isMoving ? 14 : 34)
+        // How it moves depends on how fast it has to go. What counts as going at all depends on its size.
+        let v = body.velocity, last = speed, steps = simd_length(v) / size
+        speed = simd_length(v)
+        isMoving = steps > (isMoving ? 9 : still < 0.3 ? 22 : 34)  // shifting its weight to sit down is not a walk
         isRunning = isMoving && speed > (isRunning ? 340 : 430)
         stride += ((isRunning ? 1 : 0) - stride) * (1 - exp(-dt * 14))
-        gait += (ramp(0, 90, speed) - gait) * (1 - exp(-dt * 18))
+        gait += (ramp(0, 90, steps) - gait) * (1 - exp(-dt * 18))
+        rush += (ramp(600, 2400, speed) - rush) * (1 - exp(-dt * 12))
+        let slows = ramp(2000, 5500, (last - speed) / dt) * ramp(90, 260, speed) * (1 - ramp(200, 600, pace))
+        skid.step(to: calm ? 0 : slows, omega: slows > skid.x ? 45 : 13, zeta: 0.6, dt: dt)
         let ahead = pointer - body.position
         if goesHome {
-            // On the way it keeps an eye on the pointer, and over the last steps it turns its face to the viewer.
-            let way = Berth.minding(ahead, from: chase.homeHeading), arrives = ramp(0, 0.7, chase.settled)
-            turn(to: way + wrapDegrees(chase.homeHeading - way) * arrives, omega: lerp(6, 9, arrives), dt)
-        } else if speed > 90, simd_dot(v, ahead) > 0 {
+            turn(to: chase.homeHeading, omega: 9, dt)
+        } else if quiet >= feel.turn, steps < 90 {
+            // The hand is resting. It turns round on the spot and shows its face.
+            turn(to: chase.homeHeading, omega: 16, dt)
+        } else if steps > 90, simd_dot(v, ahead) > 0 {
             turn(to: Berth.towards(v), omega: 17, dt)
         } else {
             turn(to: Berth.minding(ahead, from: facing.x), omega: 13, dt)
@@ -305,29 +380,31 @@ public struct Cat {
     /// What is above it, it taps with a raised arm. If it landed on it instead, its back would hide the very thing that was clicked.
     private mutating func pounce(_ dt: Float) {
         var goal = Vec2.zero
-        if let a = action, a.isSwat, !goesHome {
+        if let a = action, a.isSwat, !goesHome, !isHolding {
             if actionTime < 0.62 {
                 let (low, high) = pet.reach(a), view = Camera.basis(heading: facing.x), from = view * low, to = view * high, aim = (pointer - body.position) / scale
                 let wanted: Float = clamp((-aim.y - from.y) / max(0.1, to.y - from.y), 0, 1)
                 stretch = actionTime * a.duration < 0.02 ? wanted : stretch + (wanted - stretch) * (1 - exp(-dt * 25))
                 let paw = lerp(from, to, stretch)
                 goal = aim - Vec2(paw.x, -paw.y)
-                let far = simd_length(goal)
-                if far > 2.8 { goal *= 2.8 / far }
+                let far = simd_length(goal), most = eagerness < 1 ? 2.8 : max(2.8, Cat.leaps / scale)
+                if far > most { goal *= most / far }
             }
         } else {
             stretch = 0
         }
-        leap.step(to: goal, omega: goal == .zero ? 13 : 40, dt: dt)
+        leap.step(to: goal, omega: isHolding ? 24 : goal == .zero ? 13 : 40, dt: dt)
         if goal == .zero, simd_length(leap.position) < 0.002, simd_length(leap.velocity) < 0.02 { leap.snap(to: .zero) }
     }
 
     /// Turns the short way round. For an about-turn it goes past the viewer, not past its tail.
     private mutating func turn(to target: Float, omega: Float, _ dt: Float) {
         var d = wrapDegrees(target - facing.x)
-        if abs(d) > 150, abs(facing.v) < 200 {
+        if abs(d) > 150 {
             let other = d - (d > 0 ? 360 : -360)
-            if abs(wrapDegrees(facing.x + other / 2 - 90)) < abs(wrapDegrees(facing.x + d / 2 - 90)) { d = other }
+            // Once it is turning, it finishes the way it has started.
+            let isBetter = abs(facing.v) < 200 ? abs(wrapDegrees(facing.x + other / 2 - 90)) < abs(wrapDegrees(facing.x + d / 2 - 90)) : other * facing.v > 0
+            if isBetter { d = other }
         }
         facing.step(to: facing.x + d, omega: omega, dt: dt)
         facing.x = wrapDegrees(facing.x)
@@ -342,10 +419,9 @@ public struct Cat {
         }
         switch base {
         case .walk, .run:
-            // Feet keep pace with the ground, within what still reads as walking.
-            let stride: Float = base == .run ? 3.0 : 0.95
-            let rate = simd_length(body.velocity) / (stride * scale)
-            baseTime = fract(baseTime + dt * (base == .run ? clamp(rate, 2.2, 3.3) : clamp(rate, 1.0, 2.3)))
+            // The faster it goes, the faster it moves its legs. A real cat's feet would keep up with the ground, but nobody could see them.
+            let rate = base == .run ? 2.6 + 2.6 * pow(saturate((speed - 340) / 2200), 0.6) : 0.9 + 2.3 * pow(saturate(speed / 430), 0.7)
+            baseTime = fract(baseTime + dt * rate)
         default:
             baseTime += dt / base.duration
             if baseTime >= 1 { baseTime = base.loops || base == .stretch ? fract(baseTime) : 1 }
@@ -355,12 +431,12 @@ public struct Cat {
     /// Decides what the cat does when it is not in the middle of something.
     private mutating func choose() {
         var next: Clip
-        if isMoving {
+        if isHolding {
+            next = .stretch
+        } else if isMoving {
             next = isRunning ? .run : .walk
         } else if isLoading {
             next = .loading
-        } else if isDragging {
-            next = .stretch
         } else if rest < Cat.sitsAfter {
             next = .idle
             // Woken by a nudge and left alone again: have a good stretch.
@@ -380,19 +456,23 @@ public struct Cat {
 
     /// Works out the pose. Whenever the cat changes what it does, the difference to the last pose fades away over a few frames, so nothing ever jumps.
     private mutating func compose(_ dt: Float) {
-        var target = pet.poses(base, baseTime)
+        var target = isHolding ? holding : pet.poses(base, baseTime)
         if base == .walk, gait < 1 { target = .mix(pet.poses(.idle, 0), target, lerp(0.25, 1, gait)) }
+        if base == .run, rush > 0 { target = .mix(pet.poses(.idle, 0), target, 1 + 0.2 * rush) }
+        if !isHolding, abs(skid.x) > 0.001 { target = .mix(target, pet.skid(), skid.x) }
+        // In a long leap the whole cat jumps, not just its paw.
+        let isPartial = isHolding || isMoving && simd_length(leap.position) < 1
         if let a = action {
             let top = stretch > 0 ? .mix(pet.poses(a, actionTime), pet.tap(a, at: actionTime), stretch) : pet.poses(a, actionTime)
-            if isMoving, let weights = Cat.overlays[a] {
+            if isPartial, let weights = Cat.overlays[a] {
                 target.values += (top.values - target.values) * weights
                 for c in [Channel.happy, .dizzy, .ball] { target[c] = top[c] }
             } else {
                 target = top
             }
         }
-        if composed != (base, takes, isMoving) {
-            composed = (base, takes, isMoving)
+        if composed != (base, takes, isMoving, isPartial && action != nil) {
+            composed = (base, takes, isMoving, isPartial && action != nil)
             fade = shown.values - target.values
             for c in [Channel.yaw, .pitch, .roll] { fade[c.rawValue] = wrapDegrees(fade[c.rawValue]) }
             for c in [Channel.happy, .dizzy, .ball] { fade[c.rawValue] = 0 }

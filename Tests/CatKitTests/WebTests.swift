@@ -83,7 +83,12 @@ import Testing
         func move(_ to: Vec2, _ s: Float) { let from = p, n = Int(s * 60); for i in 1...n { p = lerp(from, to, ease(Float(i) / Float(n))); track.append(p) } }
         rest(0.5); move(Vec2(700, 280), 0.2); rest(0.6); move(Vec2(1000, 420), 0.35); rest(1.8); move(Vec2(960, 440), 0.6); rest(0.5)
         move(Vec2(220, 640), 0.7); rest(2); move(Vec2(1180, 90), 0.5); rest(2.2); move(Vec2(1190, 780), 0.8); rest(7); move(Vec2(1100, 700), 0.4); rest(3)
+        let grabs = track.count
+        rest(0.2); move(Vec2(700, 640), 0.6); rest(0.3); move(Vec2(660, 300), 0.5); rest(0.4)
+        let drops = track.count
+        rest(2)
         let events: [Int: (Cat.Event, String)] = [
+            grabs: (.press(.left), "'press', 'left'"), drops: (.release, "'release'"),
             44: (.press(.left), "'press', 'left'"), 50: (.release, "'release'"), 100: (.press(.right), "'press', 'right'"), 106: (.release, "'release'"), 300: (.scroll, "'scroll'"), 306: (.scroll, "'scroll'"),
             480: (.volume, "'volume'"), 600: (.shake(hard: false), "'shake', false"), 1130: (.loading(true), "'loading', true"), 1200: (.loading(false), "'loading', false"),
         ]
