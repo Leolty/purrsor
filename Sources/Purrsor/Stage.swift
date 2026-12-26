@@ -393,7 +393,7 @@ import QuartzCore
         // Whoever has turned the dot off still has to see what it turns into over text or at the edge of a window.
         let seen = max(dot, laser[.beam], laser[.picture], preferences.dot == .never ? 0 : laser[.target])
         let largest = max(CGFloat(cat.scale), CGFloat(Cat.standardScale) * preferences.size) * 1.02
-        let scene = Overlay.Scene(cat: cat.frame, box: cat.box, ground: CGPoint(x: CGFloat(cat.position.x), y: CGFloat(cat.position.y)), scale: CGFloat(cat.scale), largest: largest,
+        let scene = Overlay.Scene(cat: cat.frame, box: cat.longBox, part: cat.isLong ? cat.longBox : cat.box, ground: CGPoint(x: CGFloat(cat.position.x), y: CGFloat(cat.position.y)), scale: CGFloat(cat.scale), largest: largest,
                                   effect: effect, opacity: catOpacity, pointer: p, laser: laser, laserSize: pointer.size, laserOpacity: laserOpacity * seen, picture: picture)
         overlays.forEach { $0.show(scene) }
     }

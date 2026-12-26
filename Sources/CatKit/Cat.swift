@@ -501,6 +501,13 @@ public struct Cat {
 
     /// Room for the picture in any pose, in cat units from the ground point, with y pointing down.
     public var box: CGRect { berth.box }
+    /// The same for someone who is being stretched out as long as they get.
+    public var longBox: CGRect { berth.box.insetBy(dx: -1.25, dy: -0.35) }
+    /// Whether they reach so far now that they need the larger box. The right side has to have room for the shadow.
+    public var isLong: Bool {
+        let outline = frame.silhouette, box = box
+        return outline.reach(Vec2(-1, 0)) > Float(-box.minX) - 0.15 || outline.reach(Vec2(1, 0)) > Float(box.maxX) - 0.9 || outline.reach(Vec2(0, -1)) > Float(-box.minY) - 0.1 || outline.reach(Vec2(0, 1)) > Float(box.maxY) - 0.15
+    }
 
     public var frame: CatFrame {
         CatFrame(pose: shown, heading: facing.x, pet: pet, spinner: isLoading ? fract(floor(clock * 10) / 8) : nil)

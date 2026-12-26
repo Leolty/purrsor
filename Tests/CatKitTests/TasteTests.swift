@@ -171,6 +171,33 @@ extension Taste {
         }
     }
 
+    @Test func everyoneFitsTheirFrameWhileTheyAreStretchedOut() throws {
+        let renderer = try CatRenderer(), scale: Float = 16
+        for (i, pet) in Self.everyone.enumerated() {
+            for k in 0..<8 {
+                let way = Vec2(cos(Float(k) * .pi / 4), sin(Float(k) * .pi / 4)), dt: Float = 1 / 120
+                var cat = Cat(at: .zero), p = Vec2.zero
+                cat.pet = pet
+                cat.feel.stretch = Feel.stretches.upperBound
+                for _ in 0..<30 { cat.step(dt, pointer: p) }
+                cat.handle(.press(.left))
+                for f in 0..<100 {
+                    p += way * 5000 * dt
+                    cat.step(dt, pointer: p)
+                    guard [12, 24, 40, 60, 80, 99].contains(f) else { continue }
+                    let box = cat.isLong ? cat.longBox : cat.box, w = Int(Float(box.width) * scale), h = Int(Float(box.height) * scale)
+                    let image = renderer.image(cat.frame, width: w, height: h, scale: scale, origin: Vec2(Float(-box.minX), Float(-box.minY)) * scale)!
+                    let d = image.dataProvider!.data! as Data, row = image.bytesPerRow
+                    var edge = 0
+                    func alpha(_ x: Int, _ y: Int) -> Int { Int(d[y * row + x * 4 + 3]) }
+                    for x in 0..<w { edge = max(edge, alpha(x, 0), alpha(x, h - 1)) }
+                    for y in 0..<h { edge = max(edge, alpha(0, y), alpha(w - 1, y)) }
+                    #expect(edge < 40, "number \(i), \(pet.name): frame \(f) toward \(k * 45) degrees touches the edge, long: \(cat.isLong)")
+                }
+            }
+        }
+    }
+
     @Test(arguments: [Clip.idle, .run, .sit, .sleep, .right]) func everyonesOutlineMatchesTheirPicture(clip: Clip) throws {
         let renderer = try CatRenderer(), scale: Float = 32, side = 224, origin = Vec2(100, 140)
         for (i, pet) in Self.everyone.enumerated() {

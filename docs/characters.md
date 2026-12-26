@@ -66,6 +66,8 @@ poses: { clip, u in
 }
 ```
 
+While something is being dragged, the pose is worked out from the one for `.stretch`: the front paws reach for the pointer, and the faster it goes, the longer the body gets. There is nothing to write for that.
+
 Animations that repeat have to end where they begin. In `.left`, `.right` and `.both` the paw should be down at `u = 0.5`: that is when it hits the pointer.
 
 ## Voice: `word`, `call` and `purr`

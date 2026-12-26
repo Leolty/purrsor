@@ -10,8 +10,8 @@ import QuartzCore
     /// Everything the overlays need to show one frame. Positions are global, in points, with y pointing down.
     struct Scene {
         var cat: CatFrame
-        /// Room for it in any pose, in cat units from the ground point.
-        var box: CGRect
+        /// Room for it in any pose, in cat units from the ground point, and the part of that which it needs now.
+        var box: CGRect, part: CGRect
         var ground: CGPoint
         /// Points per cat unit now, and the largest it can get at the chosen size.
         var scale: CGFloat, largest: CGFloat
@@ -146,9 +146,9 @@ import QuartzCore
         guard !cat.isHidden, let pages = catPages else { return }
         cat.opacity = scene.opacity
         let origin = settle(cat, box: box, at: g), s = scene.scale * pixels
-        // Only the part of the layer that the cat needs at its current size has to be worked out.
+        // Only the part of the layer that the cat needs at its current size and length has to be worked out.
         let whole = CGRect(x: 0, y: 0, width: pages.width, height: pages.height)
-        let part = CGRect(x: origin.x + box.minX * s, y: origin.y + box.minY * s, width: box.width * s, height: box.height * s).integral.intersection(whole)
+        let part = CGRect(x: origin.x + scene.part.minX * s, y: origin.y + scene.part.minY * s, width: scene.part.width * s, height: scene.part.height * s).integral.intersection(whole)
         let area = MTLScissorRect(x: Int(part.minX), y: Int(part.minY), width: Int(part.width), height: Int(part.height))
         if let picture = pages.draw(.init(scene.cat, scale: Float(s), origin: Vec2(Float(origin.x), Float(origin.y)), area: area), with: renderer) { cat.contents = picture }
     }

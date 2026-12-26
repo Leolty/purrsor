@@ -177,5 +177,5 @@ public final class CatRenderer: @unchecked Sendable {
 
 extension CatFrame {
     /// Room for the cat and its shadow in any pose, in cat units from the ground point, with y pointing down.
-    public static let box = CGRect(x: -2.2, y: -2.75, width: 4.6, height: 3.75)
+    public static let box = CGRect(x: -2.2, y: -2.95, width: 4.6, height: 3.95)
 }
