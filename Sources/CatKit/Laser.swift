@@ -4,7 +4,7 @@ import simd
 
 /// The mark that is the pointer. A click lands exactly in its middle, and its shape says what a click would do. The cat is after it.
 ///
-/// It has the same pale outline as the cat, so that it can be seen on any background, and it is the same size next to a small cat and a large one. A light color gets a black edge as well, because it would be lost inside that outline. It stays in the middle of every shape, and what is added to it is black.
+/// It has the same pale outline as the cat, so that it can be seen on any background, and it is the same size next to a small cat and a large one. A light color gets a black edge as well, because it would be lost inside that outline. It stays in the middle of every shape, and what is added to it has the color of the edge.
 public struct Laser: Equatable {
     public enum Shape: Equatable, Sendable {
         case dot
@@ -19,7 +19,7 @@ public struct Laser: Equatable {
     /// The color of the cat's eyes and of the yarn.
     public static let amber = Vec3(0.95, 0.70, 0.20)
     /// Everything drawn stays within this distance of the middle.
-    public static let reach: CGFloat = 11
+    public static let reach: CGFloat = 14
 
     private static let disc: CGFloat = 3.75, outline: CGFloat = 1.35, border: CGFloat = 0.9
     /// The dot in the ring, the middle of the ring's line, and that line's width.
@@ -30,16 +30,26 @@ public struct Laser: Equatable {
     /// How far it has turned into each of the other shapes, from 0 to 1.
     private var target = Spring(), beam = Spring(), picture = Spring()
 
+    /// How the dot ends.
+    public enum Edge: String, CaseIterable, Codable, Sendable { case sharp, soft, none }
+
     public var color: Vec3
+    /// The color of the edge and of everything that is added to the dot. Without one it is black for a light dot, and a dark dot needs none.
+    public var edgeColor: Vec3?
+    public var edgeStyle = Edge.sharp
     public init(_ color: Vec3 = Laser.amber) { self.color = color }
 
+    private static func brightness(_ c: Vec3) -> Float { simd_dot(Vec3(pow(c.x, 2.2), pow(c.y, 2.2), pow(c.z, 2.2)), Vec3(0.2126, 0.7152, 0.0722)) }
+    public static let paper = Vec3(0.965, 0.965, 0.949)
+
     /// How much of a black edge the color needs, from 0 to 1.
-    private var edge: Float {
-        let linear = Vec3(pow(color.x, 2.2), pow(color.y, 2.2), pow(color.z, 2.2))
-        return ramp(0.30, 0.38, simd_dot(linear, Vec3(0.2126, 0.7152, 0.0722)))
-    }
-    /// For everything that has to stand out from the outline by itself: the ring, the I-beam and the Mac's own shapes. It is the color, or black instead of a light one.
-    public var ink: Vec3 { simd_mix(color, Vec3(repeating: 0.043), Vec3(repeating: edge)) }
+    private var need: Float { ramp(0.30, 0.38, Laser.brightness(color)) }
+    /// How much of an edge it has.
+    private var edge: Float { edgeStyle == .none ? 0 : edgeColor == nil ? need : 1 }
+    /// For everything that has to stand out from the outline by itself: the ring, the I-beam and the Mac's own shapes. It is the color of the edge, or else the color of the dot, or black instead of a light one.
+    public var ink: Vec3 { (edgeStyle == .none ? nil : edgeColor) ?? simd_mix(color, Vec3(repeating: 0.043), Vec3(repeating: need)) }
+    /// The outline around all of it: pale like that of the cat, or dark around something light.
+    public var rim: Vec3 { Laser.brightness(ink) > 0.45 ? Vec3(repeating: 0.09) : Laser.paper }
 
     /// How far it has turned into a shape, from 0 to 1.
     public subscript(shape: Shape) -> Float {
@@ -108,31 +118,38 @@ public struct Laser: Equatable {
         c.setLineCap(.round)
         if ring > 0.01 {
             let at = mix(Laser.disc + border, Laser.ring, ring)
-            c.setFillColor(Effects.paper)
+            c.setFillColor(solid(rim))
             c.fillEllipse(in: circle(at + Laser.line / 2 + Laser.outline))
             c.setStrokeColor(solid(ink, ring))
             c.setLineWidth(Laser.line)
             c.strokeEllipse(in: circle(at))
         }
+        let isSoft = edgeStyle == .soft, pixels = hypot(c.ctm.a, c.ctm.b)
+        /// Shadows ignore the scale of everything else.
+        func blur(_ radius: CGFloat, _ v: Vec3) { if isSoft { c.setShadow(offset: .zero, blur: radius * pixels, color: solid(v)) } }
+        blur(3, rim)
         c.addPath(shape)
-        c.setLineWidth(2 * Laser.outline)
-        c.setStrokeColor(Effects.paper)
+        c.setLineWidth(isSoft ? 1 : 2 * Laser.outline)
+        c.setStrokeColor(solid(rim))
         c.strokePath()
+        // A dot that has no edge but needs one in its other shapes gets it on the way there.
+        let body = border > 0 ? ink : simd_mix(color, ink, Vec3(repeating: Float(max(ring, text))))
+        blur(2.4, body)
         c.addPath(shape)
-        c.setFillColor(solid(ink))
+        c.setFillColor(solid(body))
         c.fillPath()
-        // What is inside the black edge.
-        guard border > 0 else { return }
+        // What is inside the edge.
+        guard border > 0 || color != ink else { return }
+        blur(1.6, color)
         c.setFillColor(solid(color))
         c.fillEllipse(in: circle(core))
     }
 
     /// Gives one of the Mac's own pointers the colors of the mark: what is black takes the color of the ink, and what is white takes the shade of the outline. Other colors stay as they are.
-    public static func tinted(_ image: CGImage, _ ink: Vec3) -> CGImage? {
+    public static func tinted(_ image: CGImage, _ ink: Vec3, _ rim: Vec3 = paper) -> CGImage? {
         guard let c = CGContext.canvas(width: image.width, height: image.height) else { return nil }
         c.drawUpright(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         guard let data = c.data else { return nil }
-        let paper = Vec3(0.965, 0.965, 0.949)
         for y in 0..<image.height {
             let row = data.advanced(by: y * c.bytesPerRow).assumingMemoryBound(to: UInt8.self)
             for x in 0..<image.width {
@@ -143,7 +160,7 @@ public struct Laser: Equatable {
                 // Soft shadows are black, too, but hardly there. They stay black.
                 let strength = ramp(0.35, 0.75, alpha / 255)
                 for (i, k) in [(0, 2), (1, 1), (2, 0)] {
-                    let was = Float(p[i]) / alpha, now = lerp(ink[k], paper[k], high)
+                    let was = Float(p[i]) / alpha, now = lerp(ink[k], rim[k], high)
                     p[i] = UInt8(clamp((lerp(was, now, strength) * alpha).rounded(), 0, alpha))
                 }
             }

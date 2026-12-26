@@ -24,6 +24,11 @@ import simd
     @Published var yarn: Bool { didSet { store.set(yarn, forKey: "yarn") } }
     @Published var dot: Dot { didSet { store.set(dot.rawValue, forKey: "dot") } }
     @Published var dotColor: Vec3 { didSet { store.set([dotColor.x, dotColor.y, dotColor.z], forKey: "dotColor") } }
+    /// The color of the dot's edge, or nil for one that suits the dot.
+    @Published var edgeColor: Vec3? { didSet { store.set(edgeColor.map { [$0.x, $0.y, $0.z] }, forKey: "edgeColor") } }
+    @Published var edgeStyle: Laser.Edge { didSet { store.set(edgeStyle.rawValue, forKey: "edgeStyle") } }
+    /// Whether the dot is above the cat, or the cat above the dot.
+    @Published var dotOnTop: Bool { didSet { store.set(dotOnTop, forKey: "dotOnTop") } }
     /// How the cat chases, stretches and turns.
     @Published var feel: Feel { didSet { store.set(try? JSONEncoder().encode(feel), forKey: "feel") } }
     /// Apps in which the normal pointer is used.
@@ -41,7 +46,11 @@ import simd
         hidesWhileTyping = store.object(forKey: "hidesWhileTyping") as? Bool ?? true
         yarn = store.bool(forKey: "yarn")
         dot = store.string(forKey: "dot").flatMap(Dot.init) ?? .always
-        dotColor = (store.array(forKey: "dotColor") as? [NSNumber]).flatMap { $0.count == 3 ? Vec3($0.map(\.floatValue)) : nil } ?? Laser.amber
+        func color(_ key: String) -> Vec3? { (store.array(forKey: key) as? [NSNumber]).flatMap { $0.count == 3 ? Vec3($0.map(\.floatValue)) : nil } }
+        dotColor = color("dotColor") ?? Laser.amber
+        edgeColor = color("edgeColor")
+        edgeStyle = store.string(forKey: "edgeStyle").flatMap(Laser.Edge.init) ?? .sharp
+        dotOnTop = store.object(forKey: "dotOnTop") as? Bool ?? true
         feel = store.data(forKey: "feel").flatMap { try? JSONDecoder().decode(Feel.self, from: $0) } ?? Feel()
         pausedApps = Set(store.stringArray(forKey: "pausedApps") ?? [])
     }

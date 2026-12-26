@@ -130,17 +130,17 @@ struct PlaygroundPage: View {
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white))
                         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Style.ink.opacity(0.14), lineWidth: 1))
                 }
-                .padding(16).frame(width: 268).frame(maxHeight: .infinity).card()
+                .padding(16).frame(minWidth: 268, maxWidth: 340).frame(maxHeight: .infinity).card()
                 list
             }
-            .frame(height: 244)
+            .frame(minHeight: 200, maxHeight: .infinity)
             HStack(spacing: 12) {
                 grid
-                FeelCard(preferences: preferences, isWide: false).frame(width: 268)
+                FeelCard(preferences: preferences, isWide: false).frame(minWidth: 268, maxWidth: 340)
             }
             .frame(height: 226)
         }
-        .padding(.horizontal, 32).padding(.top, 18)
+        .padding(.horizontal, 32).padding(.top, 18).padding(.bottom, 24)
     }
 
     private var headline: String {
@@ -190,7 +190,7 @@ struct PlaygroundPage: View {
     // MARK: Tricks
 
     private var grid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(Tiles.size.width), spacing: 2), count: 6), spacing: 6) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: Tiles.size.width, maximum: 116), spacing: 2), count: 6), spacing: 6) {
             ForEach(Tiles.all) { tile in
                 Button { perform(tile) } label: {
                     VStack(spacing: 1) {

@@ -75,7 +75,7 @@ Whatever you read, scroll or cross on the way, only the dot changes. There are t
 
 <p align="center"><img src="docs/pictures/window.webp" width="720" alt="Purrsor's window. On the left an orange cat with white paws, on the right its colors and sliders for its size, eyes, ears, tail, body and outline."></p>
 
-Under **Look** you can change the cat's colors, pattern, eyes, ears, tail, body, outline and size, and the color of the dot. The one next to your pointer changes with every slider. Under **Settings** you decide how far the cat falls behind in a chase, how long it stretches, how soon it turns to face you when you stop, and which of three voices it has. All of these started out as the black cat:
+Under **Look** you can change the cat's colors, pattern, eyes, ears, tail, body, outline and size, and the color of the dot and of its edge, which can be sharp or soft. The one next to your pointer changes with every slider. Under **Settings** you decide how far the cat falls behind in a chase, how long it stretches, how soon it turns to face you when you stop, whether the dot or the cat is on top, and which of three voices it has. All of these started out as the black cat:
 
 <p align="center"><img src="docs/pictures/looks.webp" width="840" alt="Six cats: gray with stripes, white with a blue outline, black with white paws and a yellow outline, cream with brown paws, brown with stripes, and a sleeping orange one."></p>
 

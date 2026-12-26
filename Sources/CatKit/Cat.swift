@@ -48,6 +48,8 @@ public struct Cat {
     public var shrink: Float = 1
     /// How much room the pointer takes up on either side of its middle, in points. The cat keeps the same gap to every shape.
     public var pointerWidth = Float(Laser().width(picture: 0))
+    /// Whether its paws stay at the edge of the mark, which is on top of them, or land in the middle and cover it.
+    public var keepsMarkInView = true
     /// The screen the pointer is on, as its top left and bottom right corner. The cat stays inside.
     public var yard: (min: Vec2, max: Vec2)?
     public var naps = true
@@ -317,7 +319,7 @@ public struct Cat {
         hind = fract(hind + dt * (1.2 + 3 * saturate(pace / 700)))
         let paws = Camera.basis(heading: facing.x) * pet.grip(holding)
         // Hanging from it, it has a paw on either side of the mark. Otherwise both are at the near edge, where they can be seen.
-        let arm = Vec2(paws.x, -paws.y), edge = arm / max(simd_length(arm), 0.01) * pointerWidth * (1 - hang)
+        let arm = Vec2(paws.x, -paws.y), edge = arm / max(simd_length(arm), 0.01) * (keepsMarkInView ? pointerWidth : 0) * (1 - hang)
         body.snap(to: pointer - arm * scale - edge)
         chase.stay(at: (body.position - pointer) / scale)
         eagerness = 1
@@ -411,6 +413,7 @@ public struct Cat {
 
     /// Where a paw goes so that it touches the edge of the mark, seen from the middle of that, in cat units. The mark is always on top, so a paw in the middle of it would be hidden.
     private var rim: Vec2 {
+        guard keepsMarkInView else { return .zero }
         let from = body.position - pointer, far = simd_length(from)
         return (far > 1 ? from / far : Vec2(1, 0)) * (pointerWidth / scale + 1.2 * pet.build.limb.w + 0.5 * pet.look.outline)
     }

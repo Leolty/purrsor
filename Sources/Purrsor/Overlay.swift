@@ -19,7 +19,7 @@ import QuartzCore
         /// How visible the cat is.
         var opacity: Float
         var pointer: CGPoint
-        var laser: Laser, laserSize: CGFloat, laserOpacity: Float
+        var laser: Laser, isLaserOnTop: Bool, laserSize: CGFloat, laserOpacity: Float
         /// The shape that takes the place of the dot, if there is one.
         var picture: SystemPointer.Picture?
     }
@@ -93,6 +93,8 @@ import QuartzCore
         func point(_ layer: CALayer, _ hotSpot: CGPoint) {
             place(layer, at: CGPoint(x: ((p.x - hotSpot.x) * pixels).rounded() / pixels, y: ((p.y - hotSpot.y) * pixels).rounded() / pixels))
         }
+        cat.zPosition = scene.isLaserOnTop ? 0 : 1
+        effects.zPosition = cat.zPosition
         laser.isHidden = scene.laserOpacity < 0.01
         if !laser.isHidden {
             if drawnLaser?.look != scene.laser || drawnLaser?.size != scene.laserSize { drawLaser(scene.laser, scene.laserSize) }

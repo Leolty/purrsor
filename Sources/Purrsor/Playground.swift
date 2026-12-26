@@ -88,7 +88,7 @@ import SwiftUI
     private var files: [File] = []
     private var held: Held?, pressedAt = NSPoint.zero, hasMoved = false, sincePress: Float = 0, batIn: Float?
     private var link: CADisplayLink?, last: CFTimeInterval = 0
-    private var isLaidOut = false
+    private var isLaidOut = false, laidOut = NSSize.zero
 
     init() {
         super.init(frame: .zero)
@@ -125,7 +125,14 @@ import SwiftUI
         super.layout()
         guard bounds.width > 0 else { return }
         yarn.bounds = Vec4(0, 0, Float(bounds.width), Float(bounds.height))
-        if !isLaidOut { isLaidOut = true; tidy(isSudden: true) }
+        if !isLaidOut {
+            isLaidOut = true
+            tidy(isSudden: true)
+        } else if bounds.size != laidOut {
+            // Everything keeps its distance from the top left corner, unless that is no longer on the table.
+            for file in files { place(file, at: NSPoint(x: file.frame.minX, y: file.frame.minY + bounds.height - laidOut.height)) }
+        }
+        laidOut = bounds.size
         ball.forget()
         draw()
     }

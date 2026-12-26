@@ -104,6 +104,7 @@ struct LookPage: View {
 
     private static let furs = [0x030303, 0x7C828A, 0xF5F2EC, 0xF0DFC4, 0xEB8C33, 0x6B4A34], eyes = [0xE2B546, 0x63B85C, 0x59B7FF, 0xDD7A2E, 0xF28AB2, 0xF7F2E6]
     private static let borders = [0xF4F4F2, 0x17171A, 0xE5B43A, 0xE8483A, 0x3D8BFF, 0x7C828A], marks = [0xF6F4ED, 0x3A3A3D, 0x7C828A, 0xC36111, 0x4A3A32, 0xF3A6C0]
+    private static let edges = [0x0B0B0B, 0xFFFFFF, 0xF2B333, 0xFF2921, 0x3D8BFF, 0x63B85C]
     private static let dots = [0xF2B333, 0xFF2921, 0x3D8BFF, 0x63B85C, 0x0B0B0B, 0xFFFFFF]
 
     var body: some View {
@@ -126,11 +127,12 @@ struct LookPage: View {
                 }
             }
         }
-        .padding(.horizontal, 32).padding(.top, 20)
+        .padding(.horizontal, 32).padding(.vertical, 20).frame(maxWidth: 1040)
     }
 
     private var hasChanges: Bool { preferences.taste != Taste() }
     private var look: Look { preferences.pet.look }
+    private var mark: Laser { var l = Laser(preferences.dotColor); l.edgeColor = preferences.edgeColor; l.edgeStyle = preferences.edgeStyle; return l }
 
     // MARK: Who
 
@@ -175,6 +177,16 @@ struct LookPage: View {
             row("Outline") { swatches(Self.borders, now: look.border, \.border, "Outline") }
             Rectangle().fill(Style.ink.opacity(0.07)).frame(height: 1)
             row("Dot") { swatches(Self.dots, now: preferences.dotColor, "Dot") { preferences.dotColor = $0 } }
+            row("Edge") {
+                Choice(options: [(.sharp, "Sharp"), (.soft, "Soft"), (.none, "None")], chosen: preferences.edgeStyle, choose: { preferences.edgeStyle = $0 }, height: 24)
+                    .help("Without an edge, a light dot can be hard to find")
+                Spacer(minLength: 0)
+                if preferences.edgeColor != nil, preferences.edgeStyle != .none {
+                    Button { preferences.edgeColor = nil } label: { Text("Reset").font(.system(size: 12)).underline() }.buttonStyle(.plain).opacity(0.6).help("Picks the color that suits the dot")
+                }
+            }
+            row("") { swatches(Self.edges, now: mark.ink, "Edge") { preferences.edgeColor = $0 } }
+                .disabled(preferences.edgeStyle == .none).opacity(preferences.edgeStyle == .none ? 0.35 : 1)
         }
         .padding(16).card()
     }

@@ -30,7 +30,7 @@ struct SettingsPage: View {
             }
             .font(.system(size: 12))
         }
-        .padding(.horizontal, 32).padding(.top, 24)
+        .padding(.horizontal, 32).padding(.vertical, 24).frame(maxWidth: 1040)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in system.check() }
     }
 
@@ -49,6 +49,8 @@ struct SettingsPage: View {
                     }
                     .labelsHidden().fixedSize()
                 }
+                line
+                toggle("Dot on top", "You always see the spot you click. Without this, the paw lands on the dot and covers it.", $preferences.dotOnTop)
                 line
                 toggle("Hide while typing", "Makes room for your text. Move the mouse to bring both back.", $preferences.hidesWhileTyping)
                 line

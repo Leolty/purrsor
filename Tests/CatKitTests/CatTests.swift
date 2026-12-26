@@ -494,6 +494,20 @@ extension Cat {
         #expect(!w.cat.isHolding && w.cat.clip == .spin)
     }
 
+    @Test func coversTheMarkIfItMay() {
+        for k in 0..<12 {
+            var w = Walkthrough(), closest = Float.infinity
+            w.cat.keepsMarkInView = false
+            w.wait(0.5)
+            let end = w.flick(300, toward: Float(k) * 30)
+            w.wait(0.4, at: end)
+            w.cat.handle(.press(.left))
+            w.cat.handle(.release)
+            w.wait(0.4, at: end) { if $0.isStriking { closest = min(closest, simd_distance($0.position + $0.frame.landmarks.frontLeft * $0.scale, end)) } }
+            #expect(closest < 5, "the paw lands on it, but \(closest) points away toward \(k * 30) degrees")
+        }
+    }
+
     @Test func leapsAtAClickBeforeItHasCaughtUp() {
         for k in 0..<16 {
             var w = Walkthrough(), touch: ClosedRange<Float>?

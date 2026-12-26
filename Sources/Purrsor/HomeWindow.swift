@@ -36,7 +36,7 @@ import SwiftUI
 
     init(stage: Stage, preferences: Preferences) {
         model = Model(stage: stage, preferences: preferences)
-        window = NSWindow(contentRect: NSRect(origin: .zero, size: Style.window), styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: Style.window), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init()
         window.title = "Purrsor"
         window.titleVisibility = .hidden
@@ -47,9 +47,19 @@ import SwiftUI
         window.backgroundColor = NSColor(Style.wall)
         let content = NSHostingView(rootView: HomeView(model: model, stage: stage))
         content.safeAreaRegions = []  // the title bar is see-through and shares the space
+        content.sizingOptions = []  // the person decides how large it is
         window.contentView = content
         window.delegate = self
+        window.contentMinSize = Style.smallestWindow
+        let room = NSScreen.main?.visibleFrame.size ?? Style.window
+        window.setContentSize(CGSize(width: min(Style.window.width, room.width - 40), height: min(Style.window.height, room.height - 40)))
         window.center()
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["CAT_SMALL"] != nil { window.setContentSize(Style.smallestWindow) }
+        if Rehearsal.isOffstage || ProcessInfo.processInfo.environment["CAT_PAGES"] != nil { return }
+        #endif
+        window.setFrameUsingName("home")
+        window.setFrameAutosaveName("home")
     }
 
     func open(_ page: Page?) {
@@ -158,12 +168,16 @@ private struct HomeView: View {
 
             switch model.page {
             case .playground: PlaygroundPage(stage: stage, preferences: model.preferences, tiles: model.tiles, playground: model.playground)
-            case .look: LookPage(preferences: model.preferences, mirror: model.mirror, portraits: model.portraits)
-            case .settings: SettingsPage(preferences: model.preferences, system: model.system, meow: stage.meow)
+            case .look: scrolling { LookPage(preferences: model.preferences, mirror: model.mirror, portraits: model.portraits) }
+            case .settings: scrolling { SettingsPage(preferences: model.preferences, system: model.system, meow: stage.meow) }
             }
-            Spacer(minLength: 0)
         }
         .foregroundStyle(Style.ink)
-        .frame(width: Style.window.width, height: Style.window.height)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// For pages that may be taller than a small window.
+    private func scrolling(@ViewBuilder _ page: () -> some View) -> some View {
+        ScrollView(showsIndicators: false) { page().frame(maxWidth: .infinity) }
     }
 }

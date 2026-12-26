@@ -183,7 +183,10 @@ import QuartzCore
         cat.naps = preferences.naps
         cat.feel = preferences.feel
         laser.color = preferences.dotColor
-        pointer.ink = laser.ink
+        laser.edgeColor = preferences.edgeColor
+        laser.edgeStyle = preferences.edgeStyle
+        pointer.colors = (laser.ink, laser.rim)
+        cat.keepsMarkInView = preferences.dotOnTop
         presence.hidesWhileTyping = preferences.hidesWhileTyping
         cat.calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         sounds.isOn = preferences.sounds
@@ -394,7 +397,7 @@ import QuartzCore
         let seen = max(dot, laser[.beam], laser[.picture], preferences.dot == .never ? 0 : laser[.target])
         let largest = max(CGFloat(cat.scale), CGFloat(Cat.standardScale) * preferences.size) * 1.02
         let scene = Overlay.Scene(cat: cat.frame, box: cat.longBox, part: cat.isLong ? cat.longBox : cat.box, ground: CGPoint(x: CGFloat(cat.position.x), y: CGFloat(cat.position.y)), scale: CGFloat(cat.scale), largest: largest,
-                                  effect: effect, opacity: catOpacity, pointer: p, laser: laser, laserSize: pointer.size, laserOpacity: laserOpacity * seen, picture: picture)
+                                  effect: effect, opacity: catOpacity, pointer: p, laser: laser, isLaserOnTop: preferences.dotOnTop, laserSize: pointer.size, laserOpacity: laserOpacity * seen, picture: picture)
         overlays.forEach { $0.show(scene) }
     }
 

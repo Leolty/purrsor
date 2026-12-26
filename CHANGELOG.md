@@ -9,8 +9,9 @@ New:
 - **Playground:** things to drag, read, select, click, type into and scroll, right in the app. A picture lights up whenever the cat does its trick, and buttons play the ones that are hard to cause on purpose.
 - **Dragging:** the cat leaps onto what you drag and holds on with both paws. The faster you go, the longer it gets, and when you let go, so does it. It leaves text alone while you select it.
 - **Chasing:** slow and fast now look different. A slow pointer is followed closely at a walk. A fast one gets away, and the cat gallops after it, faster the faster you move. As soon as you slow down, it ducks, jumps at the dot and digs its paws in where it lands. If you click before it has caught up, it leaps.
-- **Settings:** three sliders for how far it falls behind, how long it stretches and how soon it turns to face you.
-- **Look:** the dot can have any color.
+- **Settings:** three sliders for how far it falls behind, how long it stretches and how soon it turns to face you. A switch decides whether the dot is above the cat, or the cat's paw lands on the dot.
+- **Look:** the dot and its edge can have any color, and the edge can be sharp, soft or left out.
+- **A larger window** that can be resized. It remembers its size and place.
 - **Voice:** the meow is new and comes in three kinds, a kitten, a classic one and a soft one. The purr is new as well.
 
 Changed:

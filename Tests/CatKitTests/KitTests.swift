@@ -182,6 +182,22 @@ import Testing
         }
     }
 
+    @Test(arguments: Laser.Edge.allCases, [Vec3?.none, Vec3(repeating: 1), Vec3(0.24, 0.55, 1)]) func anyEdgeLeavesTheColorInTheMiddle(style: Laser.Edge, edge: Vec3?) {
+        for color in Self.marks { for shape in [Laser.Shape.dot, .target, .beam] {
+            var laser = Laser(color)
+            laser.edgeStyle = style; laser.edgeColor = edge
+            laser.jump(to: shape)
+            #expect(abs(laser.ink.x - laser.rim.x) + abs(laser.ink.y - laser.rim.y) + abs(laser.ink.z - laser.rim.z) > 0.6, "the outline sets it off")
+            let side = Int(Laser.reach) * 8, c = CGContext.canvas(width: side, height: side)!
+            c.translateBy(x: CGFloat(side / 2), y: CGFloat(side / 2))
+            c.scaleBy(x: 4, y: 4)
+            laser.draw(in: c)
+            let d = c.makeImage()!.dataProvider!.data! as Data, i = side / 2 * c.bytesPerRow + side / 2 * 4
+            #expect(simd_reduce_max(simd_abs(Vec3(Float(d[i + 2]), Float(d[i + 1]), Float(d[i])) / 255 - color)) < 0.03)
+            for k in 0..<side { for j in [k * 4, (side - 1) * c.bytesPerRow + k * 4, k * c.bytesPerRow, k * c.bytesPerRow + (side - 1) * 4] { #expect(d[j + 3] < 6, "a soft edge isn't cut off") } }
+        } }
+    }
+
     /// Amber, red, black, white and blue.
     static let marks = [Laser.amber, Vec3(1, 0.16, 0.13), Vec3(repeating: 0), Vec3(repeating: 1), Vec3(0.24, 0.55, 1)]
 
