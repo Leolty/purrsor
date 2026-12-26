@@ -21,6 +21,7 @@ Fixed:
 
 - The cat no longer shrinks over text, or while you scroll across it. It shrinks only while a menu is open.
 - The cat and the mark disappear while you type, during a film in full screen, and wherever an app hides the pointer, in every app. Before, it depended on where the pointer was.
+- Screenshots work again. The cat used to stand in the picture, and choosing a window with ⇧⌘4 took a picture of the cat instead of the window. Now it steps aside while you choose, and stays out of the picture.
 - The cat no longer leaves the screen at its edges.
 - While an app is starting or doesn't respond, the cat sits down with its spinner.
 

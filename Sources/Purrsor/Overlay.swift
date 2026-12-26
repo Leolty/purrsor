@@ -68,6 +68,9 @@ import QuartzCore
         panel.setFrame(screen.frame, display: false)
     }
 
+    /// Whether pictures of the screen show what is in here.
+    var sharing: NSWindow.SharingType { get { panel.sharingType } set { panel.sharingType = newValue } }
+
     func open() { panel.orderFrontRegardless() }
     func close() { panel.orderOut(nil) }
 

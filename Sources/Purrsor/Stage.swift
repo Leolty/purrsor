@@ -6,7 +6,7 @@ import QuartzCore
 /// Runs the show: once per display frame it reads the pointer, moves the cat and draws it.
 @MainActor final class Stage: NSObject, ObservableObject {
     /// Why the real pointer is being used instead of the cat.
-    enum Pause: Hashable { case byHand, app, locked, displayAsleep, otherUser, screenSaver }
+    enum Pause: Hashable { case byHand, app, screenshot, locked, displayAsleep, otherUser, screenSaver }
 
     let renderer: CatRenderer
     let preferences: Preferences
@@ -38,6 +38,9 @@ import QuartzCore
     private enum Wait { case appStarts, appIsStuck }
     private var waits: Set<Wait> = [] { didSet { if waits.isEmpty != oldValue.isEmpty { cat.handle(.loading(!waits.isEmpty)) } } }
     private var presence: Presence
+    private var camera = Camera(), cameraTimer: Timer?
+    /// Whether pictures of the screen leave the cat out at the moment.
+    private var isUnseen = false { didSet { if isUnseen != oldValue { hideFromPictures() } } }
     private var laser = Laser(), picture: SystemPointer.Picture?
     private var catOpacity: Float = 0, laserOpacity: Float = 0
     private var effect: (clip: Clip, progress: Float, opacity: Float)?
@@ -110,6 +113,39 @@ import QuartzCore
         overlays.forEach { $0.open() }
         yarn?.isShown = true
         startLink()
+    }
+
+    /// Leaves the choice of a region or a window to the Mac's own pointer, and comes back afterwards.
+    private func makeWay() {
+        #if DEBUG
+        Rehearsal.note("makes way for a screenshot")
+        #endif
+        set(.screenshot, true)
+        cameraTimer?.invalidate()
+        cameraTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.comeBackAfterScreenshot() } }
+    }
+
+    private func comeBackAfterScreenshot() {
+        let now = CACurrentMediaTime()
+        _ = pointer.update(now: now)
+        camera.watch(pointer.look, at: now)
+        guard !camera.isGone(at: now) else { return }
+        #if DEBUG
+        Rehearsal.note("comes back after a screenshot")
+        #endif
+        cameraTimer?.invalidate()
+        cameraTimer = nil
+        isUnseen = camera.isUnseen(at: now)
+        set(.screenshot, false)
+    }
+
+    private func hideFromPictures() {
+        let type: NSWindow.SharingType = isUnseen && !Camera.wantsPointer ? .none : .readOnly
+        #if DEBUG
+        Rehearsal.note("in pictures: \(type == .readOnly)")
+        #endif
+        overlays.forEach { $0.sharing = type }
+        yarn?.sharing = type
     }
 
     private func watchTheSystem() {
@@ -248,6 +284,9 @@ import QuartzCore
             #else
             _ = isNew
             #endif
+            camera.watch(pointer.look, at: now)
+            isUnseen = camera.isUnseen(at: now)
+            if camera.isGone(at: now) { makeWay(); return }
         }
         let laserChanges = laser.step(dt, towards: shape)
         checkNowAndThen(now)
@@ -311,6 +350,7 @@ import QuartzCore
         let rest = presence.rest(at: now), desk = Desk()
         presence.isWatching = rest > 2 && here.map { desk.isWatching(on: $0.bounds) } ?? false
         if isMenuOpen, !desk.hasMenu { isMenuOpen = false }
+        camera.check(desk, at: now)
         wait(for: .appIsStuck, desk.isStuck(at: at))
         #if DEBUG
         if rest > 2, rest < 4 { Rehearsal.note("desk: \(desk.summary)") }

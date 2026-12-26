@@ -3,7 +3,7 @@ import IOKit.pwr_mgt
 
 /// What is on the screen at the moment, as far as the cat has to know: where windows are and which apps they belong to. Not what they are called or what is in them.
 @MainActor struct Desk {
-    private let windows: [(app: pid_t, layer: Int, frame: CGRect)]
+    private let windows: [(app: pid_t, name: String, layer: Int, frame: CGRect)]
 
     /// Takes one or two milliseconds, so not for every frame.
     init() {
@@ -11,12 +11,15 @@ import IOKit.pwr_mgt
         windows = all.compactMap { w in
             guard let app = w[kCGWindowOwnerPID as String] as? pid_t, let layer = w[kCGWindowLayer as String] as? Int, let bounds = w[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
-            return (app, layer, frame)
+            return (app, w[kCGWindowOwnerName as String] as? String ?? "", layer, frame)
         }
     }
 
     /// Whether any app has a menu open. macOS announces when one closes, but an app that crashes meanwhile says nothing.
     var hasMenu: Bool { windows.contains { $0.layer == Int(CGWindowLevelForKey(.popUpMenuWindow)) } }
+
+    /// Whether the Mac's own tool for screenshots covers the screen.
+    var hasCamera: Bool { windows.contains { $0.name == "screencapture" } }
 
     /// True while the app under the pointer does not respond. This is when a Mac turns the pointer into a spinning ball.
     func isStuck(at p: CGPoint) -> Bool {

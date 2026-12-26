@@ -90,6 +90,9 @@ final class SystemPointer: @unchecked Sendable {
         /// Anything else, such as a resize arrow.
         case picture(Picture)
 
+        /// Tells special shapes apart. Nothing for the usual ones.
+        var special: String? { if case .picture(let p) = self { "\(p.size) \(p.hotSpot)" } else { nil } }
+
         #if DEBUG
         var name: String { switch self { case .arrow: "arrow"; case .hand: "hand"; case .beam: "beam"; case .nothing: "nothing"; case .picture(let p): "picture \(Int(p.size.width))x\(Int(p.size.height))" } }
         #endif

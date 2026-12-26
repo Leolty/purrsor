@@ -89,7 +89,7 @@ GitHub builds every release from the source code in this repository. To confirm 
 
 - **The window.** It opens when you open the app, and again when you open the app a second time. Close it, and Purrsor lives on as a paw in the menu bar.
 - **Getting your pointer back.** Press <kbd>⌃</kbd> <kbd>⌥</kbd> <kbd>⌘</kbd> <kbd>P</kbd> anywhere, or use the paw. Under **Settings** you can choose apps that always get the normal pointer, such as games. If Purrsor quits, crashes or hangs, the normal pointer returns by itself.
-- **Screenshots.** The cat shows up in screenshots and recordings, because macOS sees it as a window. Switch to the normal pointer first if you don't want it there.
+- **Screenshots.** The Mac's own screenshots leave the cat out, just as they leave out the normal pointer. While you choose a region or a window, you get the Mac's crosshair. If you do want the cat in the picture, turn on **Show Mouse Pointer** in the options of <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>5</kbd>, then press <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>3</kbd>. Recordings and shared screens do show it.
 - **Privacy.** Purrsor asks for no permissions. It reads where the pointer is, and the running totals of clicks, scrolls and key presses that macOS shows to every app. It never sees which keys you press, and it records nothing. It goes online only when you choose **Check for Updates**, which asks GitHub for the number of the latest release.
 - **New versions of macOS.** There is no official way for a background app to hide the pointer, so Purrsor uses a setting that Apple doesn't document. If a future macOS drops it, the normal pointer will stay visible next to the cat.
 

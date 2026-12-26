@@ -26,6 +26,8 @@ import CatKit
     private static let grip = CGFloat(Yarn.radius) + 3
 
     var isMoving: Bool { yarn.isMoving || batIn != nil }
+    /// Whether pictures of the screen show the ball.
+    var sharing = NSWindow.SharingType.readOnly { didSet { for p in [canvas, handle] { p.sharingType = sharing } } }
     var isShown = false { didSet { for p in [canvas, handle] { if isShown { p.orderFrontRegardless() } else { p.orderOut(nil) } } } }
 
     init(near p: CGPoint) {
