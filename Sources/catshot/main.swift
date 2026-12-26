@@ -53,6 +53,7 @@ case "banner" where args.count > 1: try Banner.shoot(renderer, to: URL(fileURLWi
 case "gallery" where args.count > 1:
     let folder = URL(fileURLWithPath: args[1])
     try Gallery.shootTricks(renderer, to: folder.appendingPathComponent("tricks"))
+    try Gallery.shootDrag(renderer, to: folder.appendingPathComponent("tricks/drag"))
     try Gallery.drawMarks(to: folder)
     try save(Gallery.drawLooks(renderer), to: folder.appendingPathComponent("looks.png"))
     try save(Gallery.drawButton(), to: folder.appendingPathComponent("download.png"))

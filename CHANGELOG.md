@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.3.0 (unreleased)
+
+**A cat that chases, holds on and shows its face, and a place to try it all.**
+
+New:
+
+- **Playground:** things to drag, read, select, click, type into and scroll, right in the app. A picture lights up whenever the cat does its trick, and buttons play the ones that are hard to cause on purpose.
+- **Dragging:** the cat leaps onto what you drag and holds on with both paws. The faster you go, the longer it gets, and when you let go, so does it. It leaves text alone while you select it.
+- **Chasing:** slow and fast now look different. A slow pointer is followed closely at a walk. A fast one gets away, and the cat gallops after it, faster the faster you move, and digs its paws in at the end. If you click before it has caught up, it leaps.
+- **Settings:** three sliders for how far it falls behind, how long it stretches and how soon it turns to face you.
+- **Look:** the dot can have any color.
+
+Changed:
+
+- The dot is amber with a black edge instead of red. The I-beam and the Mac's special pointers are black, as usual.
+- After you stop, the cat turns to face you within about a second instead of two. Until then it can still pounce forward.
+- Whether it walks or runs depends on how fast you move, no longer on how large it is.
+
+Fixed:
+
+- A large cat at the very top of the screen could cover the dot when it sat down.
+
 ## 1.2.0 (2026-12-25)
 
 **A window to make the cat yours, and one rule for every situation.**

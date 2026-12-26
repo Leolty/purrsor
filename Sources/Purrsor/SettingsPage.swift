@@ -17,7 +17,10 @@ struct SettingsPage: View {
 
     var body: some View {
         VStack(spacing: 18) {
-            cards
+            VStack(spacing: 16) {
+                cards
+                FeelCard(preferences: preferences, isWide: true)
+            }
             HStack(spacing: 14) {
                 Text("Purrsor \(Updates.version)").opacity(0.6)
                 link("About") { About.show() }
@@ -26,7 +29,7 @@ struct SettingsPage: View {
             }
             .font(.system(size: 12))
         }
-        .padding(.horizontal, 32).padding(.top, 34)
+        .padding(.horizontal, 32).padding(.top, 24)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in system.check() }
     }
 
@@ -37,8 +40,8 @@ struct SettingsPage: View {
     private var cards: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(spacing: 0) {
-                item("Red dot", "Marks the exact spot you click. “When away” shows it only while the cat isn’t next to it.") {
-                    Picker("Red dot", selection: $preferences.dot) {
+                item("Dot", "Marks the exact spot you click. “When away” shows it only while the cat isn’t next to it.") {
+                    Picker("Dot", selection: $preferences.dot) {
                         Text("Always").tag(Preferences.Dot.always)
                         Text("When away").tag(Preferences.Dot.automatic)
                         Text("Never").tag(Preferences.Dot.never)

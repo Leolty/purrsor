@@ -1,11 +1,11 @@
 import CatKit
 import CoreGraphics
 import Foundation
+import simd
 
 /// The other pictures in the README and on the project page. All but the card are transparent, for light and dark pages.
 enum Gallery {
     static let ink = CGColor(srgbRed: 0.043, green: 0.043, blue: 0.043, alpha: 1), paper = CGColor(srgbRed: 0.965, green: 0.965, blue: 0.957, alpha: 1)
-    private static let red = CGColor(srgbRed: 1, green: 0.16, blue: 0.13, alpha: 1)
 
     static func stroke(_ path: CGPath, _ width: CGFloat, _ color: CGColor, in c: CGContext) {
         c.setLineCap(.round)
@@ -39,7 +39,7 @@ enum Gallery {
 
     /// Writes the frames of one animation per trick, each into a folder of its own.
     static func shootTricks(_ renderer: CatRenderer, to folder: URL, pixels: Float = 1.5) throws {
-        for trick in tricks {
+        for trick in tricks where trick.name != "drag" {
             let reel = try Reel(folder.appendingPathComponent(trick.name)), length = trick.clip.duration
             // Whatever ends takes a short break before it starts again. Short animations repeat, so that the pause doesn't come too often.
             let rounds = trick.clip.loops ? 1 : max(1, Int(1.2 / length)), rest: Float = trick.clip.loops ? 0 : 1
@@ -50,6 +50,34 @@ enum Gallery {
             }
             try reel.finish()
         }
+    }
+
+    /// The cat holds on to a ball of yarn that is pulled along, first gently and then faster, seen by someone who goes along.
+    static func shootDrag(_ renderer: CatRenderer, to folder: URL, pixels: Float = 1.5) throws {
+        let reel = try Reel(folder), frames = 72, dt: Float = 1 / 30, w = Int(156 * pixels), h = Int(146 * pixels), scale = 31 * pixels
+        let heading: Float = 158, way = Vec2(cos(radians(heading)), sin(radians(heading))), hand = Vec2(48, 104)
+        var yarn = Yarn(at: .zero, bounds: Vec4(-1e6, -1e6, 1e6, 1e6)), p = Vec2.zero
+        yarn.grab(at: p)
+        for i in -frames..<frames {
+            let t = fract(Float(i + frames) / Float(frames)), pull = 0.42 + 0.40 * sin(2 * .pi * t)
+            for _ in 0..<4 { p += way * (120 + 420 * pull) * dt / 4; yarn.drag(to: p); yarn.step(dt / 4) }
+            guard i >= 0 else { continue }
+            let pose = Pet.black.hold(at: t, pull: pull, up: 0, steps: (fract(t * 7), 0.8 * (1 - 0.6 * pull)))
+            let paws = Camera.basis(heading: heading) * Pet.black.grip(pose), feet = hand - Vec2(paws.x, -paws.y) * 31
+            guard let c = CGContext.canvas(width: w, height: h), let cat = renderer.image(CatFrame(pose: pose, heading: heading, pet: .black), width: w, height: h, scale: scale, origin: feet * pixels) else { return }
+            c.saveGState()
+            c.scaleBy(x: CGFloat(pixels), y: CGFloat(pixels))
+            c.translateBy(x: CGFloat(hand.x), y: CGFloat(hand.y))
+            c.scaleBy(x: 0.77, y: 0.77)
+            yarn.draw(in: c)
+            c.restoreGState()
+            c.drawUpright(cat, in: CGRect(x: 0, y: 0, width: w, height: h))
+            c.scaleBy(x: CGFloat(pixels), y: CGFloat(pixels))
+            c.translateBy(x: CGFloat(hand.x), y: CGFloat(hand.y))
+            Laser().draw(in: c)
+            try reel.add(c.makeImage())
+        }
+        try reel.finish()
     }
 
     private static func tile(_ renderer: CatRenderer, _ clip: Clip, _ u: Float, _ pixels: Float) -> CGImage? {

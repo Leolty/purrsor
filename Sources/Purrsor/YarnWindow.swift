@@ -1,6 +1,42 @@
 import AppKit
 import CatKit
 
+/// The ball in a layer of its own, which is drawn again only when something about it has changed.
+@MainActor final class BallPicture {
+    let layer = CALayer()
+    private var pages: Pages?
+    private var drawnFor: Vec2?
+
+    init() {
+        layer.anchorPoint = .zero
+        layer.bounds.size = CGSize(width: CGFloat(Yarn.reach) * 2 + 2, height: CGFloat(Yarn.reach) * 2 + 2)
+    }
+
+    func forget() { drawnFor = nil }
+
+    /// Call inside a transaction with actions disabled.
+    /// - Parameters:
+    ///   - origin: the top left corner of the layer around it, in the ball's coordinates.
+    ///   - height: how high that layer is. Its y points up.
+    func draw(_ yarn: Yarn, from origin: CGPoint, height: CGFloat, pixels: CGFloat) {
+        guard drawnFor != yarn.position || yarn.isMoving else { return }
+        drawnFor = yarn.position
+        let reach = CGFloat(Yarn.reach), side = Int(layer.bounds.width * pixels)
+        if pages?.width != side { pages = Pages(width: side, height: side) }
+        // The layer sits on whole pixels and the rest is drawn, so that a slowly rolling ball stays smooth and sharp.
+        let x = (CGFloat(yarn.position.x) - origin.x) * pixels, y = (CGFloat(yarn.position.y) - origin.y) * pixels
+        let left = (x - reach * pixels).rounded(.down), top = (y - reach * pixels).rounded(.down)
+        layer.contentsScale = pixels
+        layer.position = CGPoint(x: left / pixels, y: height - top / pixels - layer.bounds.height)
+        let picture = pages?.draw { c in
+            c.translateBy(x: x - left, y: y - top)
+            c.scaleBy(x: pixels, y: pixels)
+            yarn.draw(in: c)
+        }
+        if let picture { layer.contents = picture }
+    }
+}
+
 /// The ball of yarn on the desktop.
 ///
 /// A window that covers the display and lets clicks through shows the ball, and only a layer inside it moves, just like the cat. That keeps dragging perfectly smooth.
@@ -13,15 +49,14 @@ import CatKit
     }
 
     private let canvas: NSPanel, handle: NSPanel
-    private let ball = CALayer()
-    private var pages: Pages?
+    private let ball = BallPicture()
     private var yarn: Yarn
     /// The display the ball is on, in global points with y pointing down.
     private var display: CGRect
     private var pressed = false, dragged = false
     private var start = CGPoint.zero, sincePress: Float = 0
     private var batIn: Float?
-    private var drawnFor: Vec2?, handleAt: Vec2?
+    private var handleAt: Vec2?
 
     private static let grip = CGFloat(Yarn.radius) + 3
 
@@ -39,16 +74,20 @@ import CatKit
         let view = NSView()
         view.layer = CALayer()
         view.wantsLayer = true
-        view.layer?.addSublayer(ball)
+        view.layer?.addSublayer(ball.layer)
         canvas.contentView = view
-        ball.anchorPoint = .zero
-        ball.bounds.size = CGSize(width: CGFloat(Yarn.reach) * 2 + 2, height: CGFloat(Yarn.reach) * 2 + 2)
         let grip = Handle()
         grip.onPress = { [weak self] in self?.press() }
         handle.contentView = grip
         handle.setContentSize(NSSize(width: Self.grip * 2, height: Self.grip * 2))
         settle(on: display)
         step(0, pointer: p)
+    }
+
+    /// Which way a tap sends the ball: away from the cat, and never quite the same.
+    static func push() -> Vec2 {
+        let a = (Cat.restHeading + .random(in: -25...25)) * .pi / 180
+        return Vec2(cos(a) * 480, sin(a) * 340)
     }
 
     private static func panel() -> NSPanel {
@@ -77,7 +116,7 @@ import CatKit
         self.display = display
         yarn.bounds = Vec4(Float(display.minX), Float(display.minY), Float(display.maxX), Float(display.maxY))
         canvas.setFrame(Self.appKit(display), display: false)
-        drawnFor = nil
+        ball.forget()
         handleAt = nil
     }
 
@@ -123,8 +162,7 @@ import CatKit
         if let t = batIn {
             batIn = t - dt > 0 ? t - dt : nil
             if batIn == nil {
-                let a = (Cat.restHeading + .random(in: -25...25)) * .pi / 180
-                yarn.bat(Vec2(cos(a) * 480, sin(a) * 340))
+                yarn.bat(Self.push())
             }
         }
         yarn.step(dt)
@@ -135,24 +173,9 @@ import CatKit
     }
 
     private func draw() {
-        guard drawnFor != yarn.position || yarn.isMoving else { return }
-        drawnFor = yarn.position
-        let at = CGPoint(x: CGFloat(yarn.position.x), y: CGFloat(yarn.position.y)), reach = CGFloat(Yarn.reach), pixels = canvas.backingScaleFactor
-        let side = Int(ball.bounds.width * pixels)
-        if pages?.width != side { pages = Pages(width: side, height: side) }
-        // The layer sits on whole pixels and the rest is drawn, so that a slowly rolling ball stays smooth and sharp.
-        let x = (at.x - display.minX) * pixels, y = (at.y - display.minY) * pixels
-        let left = (x - reach * pixels).rounded(.down), top = (y - reach * pixels).rounded(.down)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        ball.contentsScale = pixels
-        ball.position = CGPoint(x: left / pixels, y: display.height - top / pixels - ball.bounds.height)
-        let picture = pages?.draw { c in
-            c.translateBy(x: x - left, y: y - top)
-            c.scaleBy(x: pixels, y: pixels)
-            yarn.draw(in: c)
-        }
-        if let picture { ball.contents = picture }
+        ball.draw(yarn, from: display.origin, height: display.height, pixels: canvas.backingScaleFactor)
         CATransaction.commit()
     }
 

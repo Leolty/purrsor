@@ -17,7 +17,13 @@ import QuartzCore
     @Published private(set) var pauses: Set<Pause> = []
     /// The animation the cat is playing, for the home window's tiles.
     @Published private(set) var activity = Activity.rest
-    enum Activity: Equatable { case rest, move, drag, load, nap, action(Clip) }
+    enum Activity: Equatable {
+        case rest, move, drag, load, nap, action(Clip)
+        /// Out of sight, because someone types or watches a film.
+        case away
+    }
+    /// Behaves as if a film filled the screen, for the playground.
+    var pretendsFilm = false { didSet { presence.isWatching = pretendsFilm } }
 
     private var cat: Cat
     private var yarn: YarnWindow?
@@ -326,7 +332,7 @@ import QuartzCore
         if frames > 2 { pointer.keepHidden() }
         #endif
 
-        publishActivity()
+        publishActivity(isHidden: isHidden)
         let isResting = cat.isResting && !(yarn?.isMoving ?? false) && effectIsCalm && !laserChanges && (catOpacity > 0.99 || catOpacity < 0.01)
         asleepSince = cat.isAsleep && isResting ? asleepSince ?? now : nil
         let wanted: Pace = !isResting ? .lively : now - (asleepSince ?? now) > 15 ? .deepAsleep : .resting
@@ -352,7 +358,7 @@ import QuartzCore
         guard now - lastCheck > 1 else { return }
         lastCheck = now
         let rest = presence.rest(at: now), desk = Desk()
-        presence.isWatching = rest > 2 && here.map { desk.isWatching(on: $0.bounds) } ?? false
+        presence.isWatching = pretendsFilm || rest > 2 && here.map { desk.isWatching(on: $0.bounds) } ?? false
         if isMenuOpen, !desk.hasMenu { isMenuOpen = false }
         camera.check(desk, at: now)
         wait(for: .appIsStuck, desk.isStuck(at: at))
@@ -392,8 +398,8 @@ import QuartzCore
         overlays.forEach { $0.show(scene) }
     }
 
-    private func publishActivity() {
-        let now: Activity = switch cat.clip {
+    private func publishActivity(isHidden: Bool) {
+        var now: Activity = switch cat.clip {
         case .idle: .rest
         case .walk, .run: cat.isDragging ? .drag : .move
         case .stretch: .drag
@@ -401,6 +407,7 @@ import QuartzCore
         case .sit, .lieDown, .sleep: .nap
         default: .action(cat.clip)
         }
+        if isHidden { now = .away }
         if now != activity { activity = now }
     }
 

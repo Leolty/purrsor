@@ -2,7 +2,7 @@
   <a href="https://leoii22.com/purrsor/">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/banner-dark.webp">
-      <img src="docs/pictures/banner.webp" width="880" alt="Purrsor. A small black cat chases a red dot across the name. It swats at the dot, knocks the letter S off, meows until the S falls back into place, rolls, falls over and takes a nap.">
+      <img src="docs/pictures/banner.webp" width="880" alt="Purrsor. A small black cat chases a yellow dot across the name. It swats at the dot, knocks the letter S off, meows until the S falls back into place, rolls, falls over and takes a nap.">
     </picture>
   </a>
 </p>
@@ -32,7 +32,7 @@
     <td align="center" width="25%"><img src="docs/pictures/both.webp" width="156" alt=""><br><b>Middle-click</b><br>swats with both</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/pictures/drag.webp" width="156" alt=""><br><b>Drag</b><br>comes along, then stretches</td>
+    <td align="center"><img src="docs/pictures/drag.webp" width="156" alt=""><br><b>Drag</b><br>holds on with both paws</td>
     <td align="center"><img src="docs/pictures/scroll.webp" width="156" alt=""><br><b>Scroll</b><br>curls up and rolls</td>
     <td align="center"><img src="docs/pictures/volume.webp" width="156" alt=""><br><b>Change the volume</b><br>meows</td>
     <td align="center"><img src="docs/pictures/load.webp" width="156" alt=""><br><b>Open an app</b><br>sits down until it’s ready</td>
@@ -45,31 +45,37 @@
   </tr>
 </table>
 
-There is also a ball of yarn that you can drag around, throw and bat.
+The faster you move, the farther you get ahead, and the faster the cat gallops after you. When you drag something it leaps on, stretches as you speed up, and lets go when you do.
+
+The app has a **Playground** with something to try for every trick. Its pictures light up when the cat does what they show.
+
+<p align="center"><img src="docs/pictures/playground.webp" width="720" alt="Purrsor's playground. A table with two files and a ball of yarn, words to select, a link, a field to type in and a list to scroll. Below them a picture of every trick, and sliders for how the cat chases, stretches and turns."></p>
+
+There is also a ball of yarn for your desktop that you can drag around, throw and bat.
 
 ## Where am I pointing?
 
-**The red mark is your pointer.** A click lands exactly in its middle, and its shape says what the click will do. The cat is only company. It runs behind the mark and waits beside it, never on it.
+**The dot is your pointer.** A click lands exactly in its middle, and its shape says what the click will do. The cat is only company. It runs behind the dot and waits beside it, never on it.
 
 <table>
   <tr>
-    <td align="center" width="25%"><img src="docs/pictures/dot.png" width="72" alt="A red dot"><br>Nothing special here</td>
-    <td align="center" width="25%"><img src="docs/pictures/target.png" width="72" alt="A red dot in a ring"><br>A link or a button</td>
-    <td align="center" width="25%"><img src="docs/pictures/beam.png" width="72" alt="A red I-beam"><br>Text to select or edit</td>
-    <td align="center" width="25%"><img src="docs/pictures/arrow.png" width="72" alt="A red double arrow"><br>An edge to drag. Other special pointers turn red, too</td>
+    <td align="center" width="25%"><img src="docs/pictures/dot.png" width="72" alt="A yellow dot with a black edge"><br>Nothing special here</td>
+    <td align="center" width="25%"><img src="docs/pictures/target.png" width="72" alt="A yellow dot in a black ring"><br>A link or a button</td>
+    <td align="center" width="25%"><img src="docs/pictures/beam.png" width="72" alt="A black I-beam"><br>Text to select or edit</td>
+    <td align="center" width="25%"><img src="docs/pictures/arrow.png" width="72" alt="A black double arrow"><br>An edge to drag. Other special pointers look as usual, too</td>
   </tr>
 </table>
 
-Whatever you read, scroll or cross on the way, only the mark changes. There are two exceptions:
+Whatever you read, scroll or cross on the way, only the dot changes. There are two exceptions:
 
 - **A menu is open.** The cat shrinks to half its size, so that you can read the menu.
-- **You type, a film fills the screen, or an app wants no pointer.** The cat and the mark both disappear. Move the mouse and they are back.
+- **You type, a film fills the screen, or an app wants no pointer.** The cat and the dot both disappear. Move the mouse and they are back.
 
 ## Make it yours
 
 <p align="center"><img src="docs/pictures/window.webp" width="720" alt="Purrsor's window. On the left an orange cat with white paws, on the right its colors and sliders for its size, eyes, ears, tail, body and outline."></p>
 
-Under **Look** you can change the cat's colors, pattern, eyes, ears, tail, body, outline and size. The one next to your pointer changes with every slider. All of these started out as the black cat:
+Under **Look** you can change the cat's colors, pattern, eyes, ears, tail, body, outline and size, and the color of the dot. The one next to your pointer changes with every slider. Under **Settings** you decide how far the cat falls behind in a chase, how long it stretches, and how soon it turns to face you when you stop. All of these started out as the black cat:
 
 <p align="center"><img src="docs/pictures/looks.webp" width="840" alt="Six cats: gray with stripes, white with a blue outline, black with white paws and a yellow outline, cream with brown paws, brown with stripes, and a sleeping orange one."></p>
 

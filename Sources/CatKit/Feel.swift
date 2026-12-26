@@ -26,7 +26,7 @@ extension Pet {
     ///   - pull: how hard it is pulled along. At 0 it stands and tugs, at 1 it is stretched out long.
     ///   - up: 0 when what it holds is on the ground in front of it, 1 when it hangs from it.
     ///   - steps: where its hind feet are in their stride, and how large their steps are.
-    func hold(at u: Float, pull: Float, up: Float, steps: (phase: Float, size: Float)) -> Pose {
+    public func hold(at u: Float, pull: Float, up: Float, steps: (phase: Float, size: Float)) -> Pose {
         var low = poses(.stretch, u)
         func add(_ p: inout Pose, _ changes: KeyValuePairs<Channel, Float>, _ t: Float) { for (c, v) in changes { p[c] += v * t } }
         add(&low, [
@@ -48,7 +48,7 @@ extension Pet {
     }
 
     /// Where the paws are that hold something, in the character's own frame.
-    func grip(_ p: Pose) -> Vec3 {
+    public func grip(_ p: Pose) -> Vec3 {
         func at(_ c: Channel) -> Vec3 { Vec3(p.values[c.rawValue], p.values[c.rawValue + 1], p.values[c.rawValue + 2] + build.leg.z) }
         return (at(.frontLeftF) + at(.frontRightF)) / 2 + Vec3(build.limb.w, 0, 0)
     }

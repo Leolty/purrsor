@@ -22,11 +22,18 @@ import CatKit
         do {
             let stage = try Stage(preferences: preferences)
             self.stage = stage
+            #if DEBUG
+            if Rehearsal.isOffstage { NSApp.setActivationPolicy(.accessory) }
+            #endif
             menu = StatusMenu(stage: stage, preferences: preferences) { [weak self] in self?.openHome($0) }
             NSApp.mainMenu = MainMenu.make { [weak self] in self?.openHome($0) }
             shortcut = HotKey { stage.set(.byHand, !stage.isPausedByHand) }
             #if DEBUG
-            Rehearsal.extras = ["home": { [weak self] in self?.openHome(.tricks) }, "look": { [weak self] in self?.openHome(.look) }, "settings": { [weak self] in self?.openHome(.settings) }, "close": { NSApp.keyWindow?.performClose(nil) }, "about": About.show, "menu": { [weak self] in self?.menu?.showBriefly() }, "pause": { stage.set(.byHand, !stage.isPausedByHand) }, "grab": { stage.rehearse(holding: true) }, "drop": { stage.rehearse(holding: false) }]
+            Rehearsal.extras = ["home": { [weak self] in self?.openHome(.playground) }, "look": { [weak self] in self?.openHome(.look) }, "settings": { [weak self] in self?.openHome(.settings) }, "close": { NSApp.keyWindow?.performClose(nil) }, "about": About.show, "menu": { [weak self] in self?.menu?.showBriefly() }, "pause": { stage.set(.byHand, !stage.isPausedByHand) }, "grab": { stage.rehearse(holding: true) }, "drop": { stage.rehearse(holding: false) }]
+            Rehearsal.extras["table grab"] = { [weak self] in self?.home?.model.playground.table.rehearsePress(); stage.rehearse(holding: true) }
+            Rehearsal.extras["table drop"] = { [weak self] in self?.home?.model.playground.table.rehearseRelease(); stage.rehearse(holding: false) }
+            Rehearsal.extras["film"] = { [weak self] in self?.home?.model.playground.setFilm(true) }
+            Rehearsal.extras["corner"] = { [weak self] in self?.home?.moveToCorner() }
             #endif
         } catch {
             let alert = NSAlert()

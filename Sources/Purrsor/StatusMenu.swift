@@ -63,8 +63,9 @@ import ServiceManagement
         menu.addItem(.separator())
         menu.addItem(submenu("Character", Pet.all.map { pet in Item(pet.name, on: p.pet.id == pet.id) { p.choose(pet) } } + [.separator(), Item("Change Its Look…") { open(.look) }]))
         menu.addItem(submenu("Size", [0.5, 0.75, 1, 1.5, 2].map { size in Item("\(Int(size * 100))%", on: abs(p.size - size) < 0.01) { p.size = size } }))
-        menu.addItem(submenu("Red Dot", [
+        menu.addItem(submenu("Dot", [
             Item("Always", on: p.dot == .always) { p.dot = .always }, Item("Only When the Cat Is Away", on: p.dot == .automatic) { p.dot = .automatic }, Item("Never", on: p.dot == .never) { p.dot = .never },
+            .separator(), Item("Change Its Color…") { open(.look) },
         ]))
         menu.addItem(Item("Sounds", on: p.sounds) { p.sounds.toggle() })
         menu.addItem(Item("Naps", on: p.naps) { p.naps.toggle() })

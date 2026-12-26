@@ -28,8 +28,10 @@ fi
 # The app's own window, off the screen. The picture has the colors of the display, which others don't have.
 swift build --product Purrsor
 CAT_PAGES="$work" CAT_CHANGED=1 "$(swift build --product Purrsor --show-bin-path)/Purrsor"
-sips --matchTo "/System/Library/ColorSync/Profiles/sRGB Profile.icc" "$work/page-look.png" --out "$work/window.png" >/dev/null
-cwebp -quiet -q 88 -m 6 -sharp_yuv "$work/window.png" -o docs/pictures/window.webp
+for page in look:window playground:playground; do
+    sips --matchTo "/System/Library/ColorSync/Profiles/sRGB Profile.icc" "$work/page-${page%:*}.png" --out "$work/window.png" >/dev/null
+    cwebp -quiet -q 88 -m 6 -sharp_yuv "$work/window.png" -o "docs/pictures/${page#*:}.webp"
+done
 "$catshot" web docs/page/data.js
 
 # Puts together what catshot wrote: reel <folder> <quality> <result>

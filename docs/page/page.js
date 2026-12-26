@@ -199,7 +199,7 @@ function tick(time) {
   const atTop = mode !== 'mouse' || hero.getBoundingClientRect().bottom > innerHeight * 0.42;
   cat.size = atTop ? Math.max(mine.size, innerWidth > 760 ? 2 : 1.4) : mine.size;
   cat.shrink = hasMenu || isBrowserMenu ? 0.52 : 1;
-  cat.pointerWidth = mark.width(10.5);
+  cat.pointerWidth = mark.width(10.5); cat.isOverText = shape === 'beam';
   const r = hero.getBoundingClientRect();
   cat.yard = mode === 'mouse' ? { min: [0, 0], max: [innerWidth, innerHeight] } : { min: [0, 0], max: [root.clientWidth, r.bottom + scrollY] };
   cat.step(dt, at);

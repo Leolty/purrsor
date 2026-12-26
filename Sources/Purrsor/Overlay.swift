@@ -66,6 +66,9 @@ import QuartzCore
             root.addSublayer(layer)
         }
         panel.setFrame(screen.frame, display: false)
+        #if DEBUG
+        if Rehearsal.isOffstage { panel.setFrameOrigin(NSPoint(x: Rehearsal.offstage, y: screen.frame.minY)) }
+        #endif
     }
 
     /// Whether pictures of the screen show what is in here.

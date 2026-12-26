@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The large picture of the character. It stands half on a light and half on a dark background, because the outline has to work on both, and turns when it is dragged.
 @MainActor final class Mirror {
-    static let size = CGSize(width: 312, height: 330)
+    static let size = CGSize(width: 312, height: 398)
 
     private let renderer: CatRenderer, preferences: Preferences
     private let pages: Pages
@@ -36,7 +36,7 @@ import SwiftUI
         clock += 1 / 60
         heading.step(to: wanted, omega: 18, dt: 1 / 60)
         let frame = CatFrame(preferences.pet, .idle, at: fract(clock / Clip.idle.duration), heading: heading.x)
-        guard let picture = pages.draw(.init(frame, scale: 200, origin: Vec2(Float(Mirror.size.width), 560)), with: renderer) else { return }
+        guard let picture = pages.draw(.init(frame, scale: 212, origin: Vec2(Float(Mirror.size.width), 650)), with: renderer) else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.contents = picture
@@ -104,6 +104,7 @@ struct LookPage: View {
 
     private static let furs = [0x030303, 0x7C828A, 0xF5F2EC, 0xF0DFC4, 0xEB8C33, 0x6B4A34], eyes = [0xE2B546, 0x63B85C, 0x59B7FF, 0xDD7A2E, 0xF28AB2, 0xF7F2E6]
     private static let borders = [0xF4F4F2, 0x17171A, 0xE5B43A, 0xE8483A, 0x3D8BFF, 0x7C828A], marks = [0xF6F4ED, 0x3A3A3D, 0x7C828A, 0xC36111, 0x4A3A32, 0xF3A6C0]
+    private static let dots = [0xF2B333, 0xFF2921, 0x3D8BFF, 0x63B85C, 0x0B0B0B, 0xFFFFFF]
 
     var body: some View {
         HStack(alignment: .top, spacing: 28) {
@@ -172,6 +173,8 @@ struct LookPage: View {
             if look.pattern != .plain { row("") { swatches(Self.marks, now: look.marks, \.marks, "Pattern") } }
             row("Eyes") { swatches(Self.eyes, now: look.eyes.ring, \.eyes, "Eyes") }
             row("Outline") { swatches(Self.borders, now: look.border, \.border, "Outline") }
+            Rectangle().fill(Style.ink.opacity(0.07)).frame(height: 1)
+            row("Dot") { swatches(Self.dots, now: preferences.dotColor, "Dot") { preferences.dotColor = $0 } }
         }
         .padding(16).card()
     }
@@ -193,10 +196,14 @@ struct LookPage: View {
 
     /// A few colors to click on, and a well for all others.
     private func swatches(_ colors: [Int], now: Vec3, _ part: WritableKeyPath<Taste, Vec3?>, _ name: String) -> some View {
+        swatches(colors, now: now, name) { preferences.taste[keyPath: part] = $0 }
+    }
+
+    private func swatches(_ colors: [Int], now: Vec3, _ name: String, _ choose: @escaping (Vec3) -> Void) -> some View {
         HStack(spacing: 9) {
             ForEach(colors, id: \.self) { hex in
                 let color = Vec3(hex: hex), isOn = color.isClose(to: now)
-                Button { preferences.taste[keyPath: part] = color } label: {
+                Button { choose(color) } label: {
                     Circle().fill(Color(cgColor: color.color))
                         .overlay(Circle().strokeBorder(Style.ink.opacity(0.14), lineWidth: 1))
                         .frame(width: 24, height: 24)
@@ -209,7 +216,7 @@ struct LookPage: View {
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
             Spacer(minLength: 0)
-            ColorPicker(name, selection: Binding(get: { now.color }, set: { if let c = Vec3($0) { preferences.taste[keyPath: part] = c } }), supportsOpacity: false).labelsHidden()
+            ColorPicker(name, selection: Binding(get: { now.color }, set: { if let c = Vec3($0) { choose(c) } }), supportsOpacity: false).labelsHidden()
                 .help("Any other color")
         }
     }

@@ -10,6 +10,13 @@ import CatKit
 @MainActor final class Rehearsal {
     static let shared: Rehearsal? = ProcessInfo.processInfo.environment["CAT_REHEARSAL"].flatMap(Rehearsal.init)
 
+    /// With CAT_OFFSTAGE set, everything happens in windows that nobody can see, so that whoever uses the Mac is not disturbed.
+    static let isOffstage = ProcessInfo.processInfo.environment["CAT_OFFSTAGE"] != nil
+    static let offstage = CGFloat(-20000)
+
+    /// The scripted pointer in a window whose top left corner a script expects at 100, 100.
+    func at(in window: NSWindow) -> NSPoint { NSPoint(x: at.x - 100, y: window.frame.height - (at.y - 100)) }
+
     /// Whether the scripted mouse button is held down.
     static var holdsButton = false
     /// Further things a script can ask for by name.

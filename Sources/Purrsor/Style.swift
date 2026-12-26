@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The look that all pages of the window share.
 enum Style {
-    static let window = CGSize(width: 860, height: 560)
+    static let window = CGSize(width: 860, height: 640)
     static let ink = Color(red: 0.07, green: 0.07, blue: 0.07), amber = Color(red: 0.898, green: 0.706, blue: 0.227)
     static let paper = Color(red: 0.965, green: 0.965, blue: 0.957), wall = Color(red: 0.914, green: 0.914, blue: 0.910)
 }

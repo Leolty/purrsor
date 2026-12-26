@@ -2,17 +2,17 @@ import AppKit
 import CatKit
 import SwiftUI
 
-/// The app's window: what the cat can do, what it looks like, and how it behaves.
+/// The app's window: a place to try what the cat can do, what it looks like, and how it behaves.
 ///
 /// While it is open, Purrsor is an app like any other, with an icon in the Dock and a menu bar. Without it, only the paw at the top of the screen is left.
 @MainActor final class HomeWindow: NSObject, NSWindowDelegate {
-    enum Page: String, CaseIterable { case tricks = "Tricks", look = "Look", settings = "Settings" }
+    enum Page: String, CaseIterable { case playground = "Playground", look = "Look", settings = "Settings" }
 
     /// Which page is shown, and what the pages need.
     @MainActor final class Model: ObservableObject {
-        let stage: Stage, preferences: Preferences, tiles: Tiles, mirror: Mirror, portraits: Portraits, system = SystemState()
+        let stage: Stage, preferences: Preferences, tiles: Tiles, mirror: Mirror, portraits: Portraits, playground: Playground, system = SystemState()
         var isOpen = false { didSet { run() } }
-        @Published var page = Page.tricks { didSet { run(); if page != .look { NSColorPanel.shared.orderOut(nil) } } }
+        @Published var page = Page.playground { didSet { run(); if page != .look { NSColorPanel.shared.orderOut(nil) } } }
 
         init(stage: Stage, preferences: Preferences) {
             self.stage = stage
@@ -20,11 +20,13 @@ import SwiftUI
             tiles = Tiles(stage: stage, preferences: preferences)
             mirror = Mirror(renderer: stage.renderer, preferences: preferences)
             portraits = Portraits(renderer: stage.renderer)
+            playground = Playground(stage: stage)
         }
 
         /// Only what can be seen is kept moving.
         private func run() {
-            isOpen && page == .tricks ? tiles.start() : tiles.stop()
+            isOpen && page == .playground ? tiles.start() : tiles.stop()
+            isOpen && page == .playground ? playground.start() : playground.stop()
             isOpen && page == .look ? mirror.start() : mirror.stop()
         }
     }
@@ -54,6 +56,9 @@ import SwiftUI
         if let page { model.page = page }
         model.system.check()
         model.isOpen = true
+        #if DEBUG
+        if Rehearsal.isOffstage { return pose() }
+        #endif
         NSApp.setActivationPolicy(.regular)
         NSApp.comeForward()
         window.makeKeyAndOrderFront(nil)
@@ -63,6 +68,9 @@ import SwiftUI
     }
 
     #if DEBUG
+    /// Where a script expects it: 100 points from the left and the top of the main display.
+    func moveToCorner() { if !Rehearsal.isOffstage { window.setFrameTopLeftPoint(NSPoint(x: 100, y: CGDisplayBounds(CGMainDisplayID()).height - 100)) } }
+
     /// Looks like the window in front, although it isn't.
     private final class PosingWindow: NSWindow {
         override var isKeyWindow: Bool { true }
@@ -72,12 +80,16 @@ import SwiftUI
         @objc func _hasActiveControls() -> Bool { true }
     }
 
-    /// Saves a picture of every page, from a window that nobody gets to see.
-    func photograph(to folder: String, _ change: @escaping (Page) -> Void) {
+    private func pose() {
         object_setClass(window, PosingWindow.self)
         window.setFrameOrigin(NSPoint(x: -9000, y: -9000))
         window.orderBack(nil)
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification] { NotificationCenter.default.post(name: name, object: window) }
+    }
+
+    /// Saves a picture of every page, from a window that nobody gets to see.
+    func photograph(to folder: String, _ change: @escaping (Page) -> Void) {
+        pose()
         model.isOpen = true
         func next(_ pages: ArraySlice<Page>) {
             guard let page = pages.first else { exit(0) }
@@ -117,7 +129,7 @@ private struct HomeView: View {
             .padding(.horizontal, 32).padding(.top, 18)
 
             switch model.page {
-            case .tricks: TricksPage(stage: stage, preferences: model.preferences, tiles: model.tiles)
+            case .playground: PlaygroundPage(stage: stage, preferences: model.preferences, tiles: model.tiles, playground: model.playground)
             case .look: LookPage(preferences: model.preferences, mirror: model.mirror, portraits: model.portraits)
             case .settings: SettingsPage(preferences: model.preferences, system: model.system)
             }
