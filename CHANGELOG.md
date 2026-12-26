@@ -6,9 +6,9 @@
 
 - The meows are recordings of three real cats now, instead of being made by code. Under **Settings** you can choose one of them, or a mix of all three.
 - The purr is real as well, shorter and easier to hear. Choose between a soft one and a kitten's.
-- **Smoother:** once a second, Purrsor looks at which windows are on the screen. It does that in the background now, so the cat no longer stutters. While it sits still, its slowest frames used to take 10 to 15 milliseconds and now take 3 to 4.
-- **Less memory:** about 46 MB instead of 63 once you have closed the window.
-- **Less work for the processor:** about a tenth to a quarter less, depending on what you do. The window's animations stop while other windows cover it.
+- **Smoother:** once a second, Purrsor looks at which windows are on the screen. It does that in the background now, so the cat no longer has to wait for it. In a test with a scripted mouse and the cat off screen, the slowest 1% of frames took 3 to 4 milliseconds instead of 10 to 15 while the mouse was still.
+- **Less memory:** about 46 MB instead of 63 in the same test, once the window is closed.
+- **Less work in the window:** its animations stop when macOS reports that the window can't be seen, and the table in the playground rests when nothing on it moves. Drawing the cat takes as much work as before.
 
 ## 1.3.0 (2026-12-25)
 
