@@ -266,6 +266,13 @@ import SwiftUI
     /// The same as the mouse button, for a scripted pointer.
     func rehearsePress() { if let window, let at = Rehearsal.shared?.at(in: window) { press(convert(at, from: nil)) } }
     func rehearseRelease() { release() }
+    var state: String { "\(files.map(\.name)) chosen \(files.filter(\.isChosen).map(\.name)) held \(held.map { if case .ball = $0 { "ball" } else { "file" } } ?? "nothing")" }
+    /// Chooses something from the menu that a right click opens. The point is in the window, with y pointing down.
+    func choose(_ title: String, at p: NSPoint) {
+        guard let window, let e = NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: p.x, y: window.frame.height - p.y), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1),
+              let menu = window.contentView?.hitTest(e.locationInWindow)?.menu(for: e), let i = menu.items.firstIndex(where: { $0.title == title }) else { return print("no such thing in the menu") }
+        menu.performActionForItem(at: i)
+    }
     #endif
 }
 

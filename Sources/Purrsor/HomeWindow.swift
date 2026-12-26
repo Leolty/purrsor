@@ -71,6 +71,33 @@ import SwiftUI
     /// Where a script expects it: 100 points from the left and the top of the main display.
     func moveToCorner() { if !Rehearsal.isOffstage { window.setFrameTopLeftPoint(NSPoint(x: 100, y: CGDisplayBounds(CGMainDisplayID()).height - 100)) } }
 
+    /// Clicks on everything in the playground, with events that take the same way as those of a mouse, and says what happened.
+    func clickThrough() {
+        func send(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, later: Bool = false) {
+            guard let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: window.frame.height - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+            if later { NSApp.postEvent(e, atStart: false) } else { window.sendEvent(e) }
+        }
+        func click(_ x: CGFloat, _ y: CGFloat) { send(.leftMouseUp, x, y, later: true); send(.leftMouseDown, x, y) }
+        let table = model.playground.table, before = model.preferences.feel
+        print("ball, files:", table.state)
+        send(.leftMouseDown, 289, 230); print("pressed the ball:", table.state); send(.leftMouseUp, 289, 230); print("let go:", table.state)
+        send(.leftMouseDown, 91, 180); print("pressed a file:", table.state); send(.leftMouseUp, 91, 180)
+        for title in ["Duplicate", "Duplicate", "Throw Away", "Tidy Up"] { table.choose(title, at: NSPoint(x: 91, y: 180)); print("\(title):", table.state) }
+        for y in stride(from: CGFloat(190), to: 240, by: 6) where model.playground.clicks == 0 { click(456, y) }
+        print("clicks on the link:", model.playground.clicks)
+        click(500, 341); print("the field is in use:", window.firstResponder is NSTextView)
+        (window.firstResponder as? NSTextView)?.insertText("meow", replacementRange: NSRange(location: 0, length: 0)); RunLoop.main.run(until: Date() + 0.2); print("typed:", model.playground.words)
+        for (name, x, y) in [("Film", 505, 560), ("Film again", 505, 560), ("Shake hard", 160, 560), ("Reset", 795, 435)] as [(String, CGFloat, CGFloat)] {
+            if name == "Reset" { model.preferences.feel.chase = 0.3 }
+            send(.leftMouseDown, x, y); send(.leftMouseUp, x, y)
+            RunLoop.main.run(until: Date() + 0.3)
+            print("\(name): film \(model.playground.isFilmOn), cat \(model.stage.activity), chase \(model.preferences.feel.chase)")
+        }
+        print("kept from last time: dot \(model.preferences.dotColor), feel \(before)")
+        model.preferences.dotColor = Vec3(0.24, 0.55, 1); model.preferences.feel.turn = 1.3; model.preferences.feel.chase = 0.7
+        fflush(stdout)
+    }
+
     /// Looks like the window in front, although it isn't.
     private final class PosingWindow: NSWindow {
         override var isKeyWindow: Bool { true }

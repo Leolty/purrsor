@@ -39,7 +39,7 @@ import simd
         hidesWhileTyping = store.object(forKey: "hidesWhileTyping") as? Bool ?? true
         yarn = store.bool(forKey: "yarn")
         dot = store.string(forKey: "dot").flatMap(Dot.init) ?? .always
-        dotColor = (store.array(forKey: "dotColor") as? [Float]).flatMap { $0.count == 3 ? Vec3($0) : nil } ?? Laser.amber
+        dotColor = (store.array(forKey: "dotColor") as? [NSNumber]).flatMap { $0.count == 3 ? Vec3($0.map(\.floatValue)) : nil } ?? Laser.amber
         feel = store.data(forKey: "feel").flatMap { try? JSONDecoder().decode(Feel.self, from: $0) } ?? Feel()
         pausedApps = Set(store.stringArray(forKey: "pausedApps") ?? [])
     }
