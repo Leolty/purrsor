@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.3.2 (2026-12-28)
+
+**Pet it, or make it dizzy.**
 
 - **Pet the cat** by rubbing the pointer back and forth, in any direction, and it purrs. **Go in circles** twice, and it gets dizzy and falls over. These replace the gentle and the hard shake, which only differed in speed and were easy to mix up. Speed doesn't matter anymore.
 - Small fidgeting doesn't make the cat purr anymore.
