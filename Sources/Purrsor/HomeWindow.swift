@@ -51,7 +51,7 @@ import SwiftUI
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .aqua)
         window.backgroundColor = NSColor(Style.wall)
-        let content = NSHostingView(rootView: HomeView(model: model, stage: stage))
+        let content = NSHostingView(rootView: HomeView(model: model, stage: stage, preferences: preferences))
         content.safeAreaRegions = []  // the title bar is see-through and shares the space
         content.sizingOptions = []  // the person decides how large it is
         window.contentView = content
@@ -170,15 +170,17 @@ import SwiftUI
 private struct HomeView: View {
     @ObservedObject var model: HomeWindow.Model
     @ObservedObject var stage: Stage
+    @ObservedObject var preferences: Preferences
 
     var body: some View {
+        let tr = preferences.strings
         VStack(spacing: 0) {
             ZStack {
-                Choice(options: HomeWindow.Page.allCases.map { ($0, $0.rawValue) }, chosen: model.page) { model.page = $0 }
+                Choice(options: HomeWindow.Page.allCases.map { ($0, tr($0.rawValue)) }, chosen: model.page) { model.page = $0 }
                 HStack {
                     Spacer()
-                    Pill(stage.isPausedByHand ? "Bring the cat back" : "Use the normal pointer") { stage.set(.byHand, !stage.isPausedByHand) }
-                        .help("⌃⌥⌘P does the same from anywhere")
+                    Pill(tr(stage.isPausedByHand ? "Bring the cat back" : "Use the normal pointer")) { stage.set(.byHand, !stage.isPausedByHand) }
+                        .help(tr("⌃⌥⌘P does the same from anywhere"))
                 }
             }
             .padding(.horizontal, 32).padding(.top, 18)
@@ -189,6 +191,7 @@ private struct HomeView: View {
             case .settings: scrolling { SettingsPage(preferences: model.preferences, system: model.system, say: stage.say) }
             }
         }
+        .environment(\.locale, Locale(identifier: tr.isChinese ? "zh-Hans" : "en"))
         .foregroundStyle(Style.ink)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }

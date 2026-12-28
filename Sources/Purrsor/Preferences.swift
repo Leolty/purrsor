@@ -11,6 +11,21 @@ import simd
     static let sizes: ClosedRange<Double> = 0.5...2
 
     private let store: UserDefaults
+    private var localeChanges: AnyCancellable?
+    @Published private(set) var strings: L10n
+    var language: AppLanguage {
+        get { strings.language }
+        set {
+            store.set(newValue.rawValue, forKey: "language")
+            strings = L10n(newValue)
+        }
+    }
+
+    func refreshSystemLanguage() {
+        guard language == .system else { return }
+        let current = L10n()
+        if strings != current { strings = current }
+    }
 
     /// Who is after the pointer, with everything that was changed about them.
     @Published private(set) var pet: Pet
@@ -37,6 +52,7 @@ import simd
 
     init(store: UserDefaults = .standard) {
         self.store = store
+        strings = L10n(store.string(forKey: "language").flatMap(AppLanguage.init(rawValue:)) ?? .system)
         let character = Pet.named(store.string(forKey: "coat")), changes = store.data(forKey: "tastes").flatMap { try? JSONDecoder().decode([String: Taste].self, from: $0) } ?? [:]
         tastes = changes
         pet = character.with(changes[character.id] ?? Taste())
@@ -55,6 +71,9 @@ import simd
         dotOnTop = store.object(forKey: "dotOnTop") as? Bool ?? true
         feel = store.data(forKey: "feel").flatMap { try? JSONDecoder().decode(Feel.self, from: $0) } ?? Feel()
         pausedApps = Set(store.stringArray(forKey: "pausedApps") ?? [])
+        localeChanges = NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshSystemLanguage() }
     }
 
     /// A character the way it was left the last time.

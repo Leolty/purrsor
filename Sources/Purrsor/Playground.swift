@@ -42,12 +42,15 @@ import SwiftUI
     /// A picture of a file with its name below. The table moves it.
     fileprivate final class File: NSView {
         static let size = NSSize(width: 76, height: 78)
+        // Keep the English name as the identity used by Duplicate and Tidy Up.
         let name: String
+        private let displayName: (L10n) -> String
         private let icon = NSImageView(), label = NSTextField(labelWithString: ""), back = CALayer(), plate = CALayer()
         var isChosen = false { didSet { show() } }
 
-        init(_ name: String) {
+        init(_ name: String, displayName: ((L10n) -> String)? = nil) {
             self.name = name
+            self.displayName = displayName ?? { $0(name) }
             super.init(frame: NSRect(origin: .zero, size: File.size))
             wantsLayer = true
             back.backgroundColor = CGColor(gray: 0, alpha: 0.08)
@@ -60,18 +63,21 @@ import SwiftUI
             icon.imageScaling = .scaleProportionallyUpOrDown
             icon.frame = NSRect(x: 14, y: 25, width: 48, height: 48)
             label.font = .systemFont(ofSize: 11)
-            label.stringValue = name
-            label.sizeToFit()
-            label.setFrameOrigin(NSPoint(x: (File.size.width - label.frame.width) / 2, y: 3))
-            plate.frame = label.frame.insetBy(dx: -3, dy: -1)
             addSubview(icon)
             addSubview(label)
             show()
             setAccessibilityElement(true)
             setAccessibilityRole(.image)
-            setAccessibilityLabel("\(name), a made-up file")
         }
         required init?(coder: NSCoder) { nil }
+
+        func localize(_ tr: L10n) {
+            label.stringValue = displayName(tr)
+            label.sizeToFit()
+            label.setFrameOrigin(NSPoint(x: (File.size.width - label.frame.width) / 2, y: 3))
+            plate.frame = label.frame.insetBy(dx: -3, dy: -1)
+            setAccessibilityLabel(tr("%@, a made-up file", label.stringValue))
+        }
 
         private func show() {
             back.isHidden = !isChosen
@@ -89,6 +95,12 @@ import SwiftUI
     private var held: Held?, pressedAt = NSPoint.zero, hasMoved = false, sincePress: Float = 0, batIn: Float?
     private var link: CADisplayLink?, last: CFTimeInterval = 0
     private var isLaidOut = false, laidOut = NSSize.zero
+    var strings = L10n() {
+        didSet {
+            guard strings != oldValue else { return }
+            localize()
+        }
+    }
 
     init() {
         super.init(frame: .zero)
@@ -96,9 +108,14 @@ import SwiftUI
         layer?.masksToBounds = true
         layer?.addSublayer(ball.layer)
         ball.layer.zPosition = 1
-        setAccessibilityLabel("A table with a ball of yarn and two made-up files")
+        localize()
     }
     required init?(coder: NSCoder) { nil }
+
+    private func localize() {
+        setAccessibilityLabel(strings("A table with a ball of yarn and two made-up files"))
+        files.forEach { $0.localize(strings) }
+    }
 
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -229,11 +246,11 @@ import SwiftUI
         let p = convert(event.locationInWindow, from: nil), menu = NSMenu()
         if let file = file(at: p), !isOnBall(p) {
             choose(file)
-            menu.addItem(MainMenu.Item("Duplicate") { [weak self] in self?.duplicate(file) })
-            menu.addItem(MainMenu.Item("Throw Away") { [weak self] in self?.throwAway(file) })
+            menu.addItem(MainMenu.Item(strings("Duplicate")) { [weak self] in self?.duplicate(file) })
+            menu.addItem(MainMenu.Item(strings("Throw Away")) { [weak self] in self?.throwAway(file) })
             menu.addItem(.separator())
         }
-        menu.addItem(MainMenu.Item("Tidy Up") { [weak self] in self?.tidy(isSudden: false) })
+        menu.addItem(MainMenu.Item(strings("Tidy Up")) { [weak self] in self?.tidy(isSudden: false) })
         return menu
     }
 
@@ -242,7 +259,7 @@ import SwiftUI
         let stem = file.name.replacingOccurrences(of: ".txt", with: "").components(separatedBy: " ")[0]
         var n = 2
         while files.contains(where: { $0.name == "\(stem) \(n).txt" }) { n += 1 }
-        let copy = File("\(stem) \(n).txt")
+        let copy = File("\(stem) \(n).txt") { [n] tr in tr("\(stem) %@.txt", String(n)) }
         add(copy)
         place(copy, at: NSPoint(x: file.frame.minX + 22, y: file.frame.minY - 16))
         choose(copy)
@@ -256,7 +273,7 @@ import SwiftUI
         } completionHandler: { MainActor.assumeIsolated { file.removeFromSuperview() } }
     }
 
-    private func add(_ file: File) { files.append(file); addSubview(file) }
+    private func add(_ file: File) { file.localize(strings); files.append(file); addSubview(file) }
 
     /// Two files on the left and the ball on the right, as in the beginning.
     private func tidy(isSudden: Bool) {
@@ -288,7 +305,7 @@ import SwiftUI
     /// Chooses something from the menu that a right click opens. The point is in the window, with y pointing down.
     func choose(_ title: String, at p: NSPoint) {
         guard let window, let e = NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: p.x, y: window.frame.height - p.y), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1),
-              let menu = window.contentView?.hitTest(e.locationInWindow)?.menu(for: e), let i = menu.items.firstIndex(where: { $0.title == title }) else { return print("no such thing in the menu") }
+              let menu = window.contentView?.hitTest(e.locationInWindow)?.menu(for: e), let i = menu.items.firstIndex(where: { $0.title == strings(title) }) else { return print("no such thing in the menu") }
         menu.performActionForItem(at: i)
     }
     #endif
@@ -296,8 +313,9 @@ import SwiftUI
 
 struct TableView: NSViewRepresentable {
     let table: Table
+    let strings: L10n
     func makeNSView(context: Context) -> Table { table }
-    func updateNSView(_ view: Table, context: Context) {}
+    func updateNSView(_ view: Table, context: Context) { view.strings = strings }
 }
 
 /// A few words to read and select, with a link that leads nowhere.
@@ -312,7 +330,7 @@ struct Letter: NSViewRepresentable {
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool { onClick(); return true }
     }
 
-    let clicks: Int, onClick: () -> Void
+    let tr: L10n, clicks: Int, onClick: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -335,9 +353,14 @@ struct Letter: NSViewRepresentable {
         style.lineSpacing = 3
         style.paragraphSpacing = 7
         let plain: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor(Style.ink), .paragraphStyle: style]
-        let text = NSMutableAttributedString(string: "Over words like these, the dot sits on an I-beam. Select a few: your cat only grabs things.\nOver ", attributes: plain)
-        text.append(NSAttributedString(string: "a link", attributes: plain.merging([.link: "purrsor:nowhere"]) { $1 }))
-        text.append(NSAttributedString(string: " it gets a ring. " + (clicks == 0 ? "This one leads nowhere." : clicks == 1 ? "You have clicked it once." : "You have clicked it \(clicks) times."), attributes: plain))
+        let count = clicks == 0 ? tr("This one leads nowhere.") : clicks == 1 ? tr("You have clicked it once.") : tr("You have clicked it %@ times.", String(clicks))
+        let link = tr("a link")
+        let line = tr("Over %@ it gets a ring. %@", link, count)
+        let paragraph = NSMutableAttributedString(string: line, attributes: plain)
+        let range = (line as NSString).range(of: link)
+        if range.location != NSNotFound { paragraph.addAttribute(.link, value: "purrsor:nowhere", range: range) }
+        let text = NSMutableAttributedString(string: tr("Over words like these, the dot sits on an I-beam. Select a few: your cat only grabs things.") + "\n", attributes: plain)
+        text.append(paragraph)
         if view.string != text.string { view.textStorage?.setAttributedString(text) }
     }
 }

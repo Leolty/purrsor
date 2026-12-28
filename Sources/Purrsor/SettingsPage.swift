@@ -16,6 +16,8 @@ struct SettingsPage: View {
     @ObservedObject var system: SystemState
     let say: (Cat.Cue) -> Void
 
+    private var tr: L10n { preferences.strings }
+
     var body: some View {
         VStack(spacing: 18) {
             VStack(spacing: 16) {
@@ -24,8 +26,8 @@ struct SettingsPage: View {
             }
             HStack(spacing: 14) {
                 Text("Purrsor \(Updates.version)").opacity(0.6)
-                link("About") { About.show() }
-                link("Check for updates") { Task { await Updates.check() } }
+                link("About") { About.show(tr) }
+                link("Check for updates") { Task { await Updates.check(tr) } }
                 link("Source code") { NSWorkspace.shared.open(About.repository) }
             }
             .font(.system(size: 12))
@@ -35,17 +37,17 @@ struct SettingsPage: View {
     }
 
     private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(title).underline() }.buttonStyle(.plain).opacity(0.6)
+        Button(action: action) { Text(tr(title)).underline() }.buttonStyle(.plain).opacity(0.6)
     }
 
     private var cards: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(spacing: 0) {
                 item("Dot", "Marks the exact spot you click. “When away” shows it only while the cat isn’t next to it.") {
-                    Picker("Dot", selection: $preferences.dot) {
-                        Text("Always").tag(Preferences.Dot.always)
-                        Text("When away").tag(Preferences.Dot.automatic)
-                        Text("Never").tag(Preferences.Dot.never)
+                    Picker(tr("Dot"), selection: $preferences.dot) {
+                        Text(tr("Always")).tag(Preferences.Dot.always)
+                        Text(tr("When away")).tag(Preferences.Dot.automatic)
+                        Text(tr("Never")).tag(Preferences.Dot.never)
                     }
                     .labelsHidden().fixedSize()
                 }
@@ -70,7 +72,16 @@ struct SettingsPage: View {
 
             VStack(spacing: 16) {
                 VStack(spacing: 0) {
-                    toggle("Open at login", "Starts quietly, without this window.", Binding(get: { system.opensAtLogin }, set: { LoginItem.isOn = $0; system.check() }))
+                    item("Language", "Follow macOS or choose a language for Purrsor.") {
+                        Picker(tr("Language"), selection: $preferences.language) {
+                            Text(tr("Follow System")).tag(AppLanguage.system)
+                            Text(verbatim: "简体中文").tag(AppLanguage.chinese)
+                            Text(verbatim: "English").tag(AppLanguage.english)
+                        }
+                        .pickerStyle(.menu).labelsHidden().fixedSize()
+                    }
+                    line
+                    toggle("Open at login", "Starts quietly, without this window.", Binding(get: { system.opensAtLogin }, set: { LoginItem.set($0, strings: tr); system.check() }))
                     line
                     item("Shortcut", "Switches between the cat and your normal pointer, from anywhere.") { Text("⌃⌥⌘P").font(.system(size: 13, weight: .medium)) }
                     line
@@ -85,8 +96,8 @@ struct SettingsPage: View {
 
     /// A few sounds to choose from, and a button that plays the present one again.
     @ViewBuilder private func sounds<Kind: Hashable>(_ name: String, _ cue: Cat.Cue, _ kinds: [Kind], _ chosen: Binding<Kind>, _ title: KeyPath<Kind, String>) -> some View {
-        Button { say(cue) } label: { Image(systemName: "speaker.wave.2.fill").opacity(0.6) }.buttonStyle(.plain).help("Hear it again")
-        Picker(name, selection: chosen) { ForEach(kinds, id: \.self) { Text($0[keyPath: title]).tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
+        Button { say(cue) } label: { Image(systemName: "speaker.wave.2.fill").opacity(0.6) }.buttonStyle(.plain).help(tr("Hear it again"))
+        Picker(tr(name), selection: chosen) { ForEach(kinds, id: \.self) { Text(tr($0[keyPath: title])).tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
     }
 
     private var line: some View { Rectangle().fill(Style.ink.opacity(0.07)).frame(height: 1).padding(.leading, 16) }
@@ -94,8 +105,8 @@ struct SettingsPage: View {
     private func item(_ title: String, _ text: String, @ViewBuilder _ control: () -> some View) -> some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .semibold))
-                Text(text).font(.system(size: 12)).opacity(0.6).fixedSize(horizontal: false, vertical: true)
+                Text(tr(title)).font(.system(size: 13, weight: .semibold))
+                Text(tr(text)).font(.system(size: 12)).opacity(0.6).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             control()
@@ -105,7 +116,7 @@ struct SettingsPage: View {
     }
 
     private func toggle(_ title: String, _ text: String, _ isOn: Binding<Bool>) -> some View {
-        item(title, text) { Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).tint(Style.amber) }
+        item(title, text) { Toggle(tr(title), isOn: isOn).labelsHidden().toggleStyle(.switch).tint(Style.amber) }
     }
 
     // MARK: Apps with the normal pointer
@@ -113,12 +124,12 @@ struct SettingsPage: View {
     private var apps: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Normal pointer in").font(.system(size: 13, weight: .semibold))
+                Text(tr("Normal pointer in")).font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Button("Add App…") { add() }.controlSize(.small)
+                Button(tr("Add App…")) { add() }.controlSize(.small)
             }
             if preferences.pausedApps.isEmpty {
-                Text("No apps yet. Add those where a cat would be in the way, such as games or drawing apps.").font(.system(size: 12)).opacity(0.6).fixedSize(horizontal: false, vertical: true)
+                Text(tr("No apps yet. Add those where a cat would be in the way, such as games or drawing apps.")).font(.system(size: 12)).opacity(0.6).fixedSize(horizontal: false, vertical: true)
             } else {
                 ScrollView {
                     VStack(spacing: 4) {
@@ -129,7 +140,7 @@ struct SettingsPage: View {
                                 Text(app.name).font(.system(size: 13)).lineLimit(1)
                                 Spacer()
                                 Button { preferences.pausedApps.remove(id) } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Style.ink.opacity(0.35)) }
-                                    .buttonStyle(.plain).help("Bring the cat back in \(app.name)")
+                                    .buttonStyle(.plain).help(tr("Bring the cat back in %@", app.name))
                             }
                             .frame(height: 24)
                         }
@@ -146,8 +157,8 @@ struct SettingsPage: View {
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.allowedContentTypes = [.application]
         panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
-        panel.message = "In which apps do you want your normal pointer?"
+        panel.prompt = tr("Add")
+        panel.message = tr("In which apps do you want your normal pointer?")
         guard panel.runModal() == .OK else { return }
         preferences.pausedApps.formUnion(panel.urls.compactMap { Bundle(url: $0)?.bundleIdentifier })
     }

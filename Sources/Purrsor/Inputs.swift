@@ -16,7 +16,7 @@ import CoreAudio
     // MARK: Buttons, wheel and keys
 
     // macOS keeps running totals of input events that any app may read. Comparing them once per frame catches every click, and there is no event tap that could slow anything down.
-    private struct Totals: Equatable {
+    private struct Totals {
         var left = Totals.read(.leftMouseDown), right = Totals.read(.rightMouseDown), other = Totals.read(.otherMouseDown)
         var scroll = Totals.read(.scrollWheel), key = Totals.read(.keyDown)
         static func read(_ type: CGEventType) -> UInt32 { CGEventSource.counterForEventType(.combinedSessionState, eventType: type) }
@@ -27,17 +27,19 @@ import CoreAudio
     /// Call once per frame.
     func poll() {
         let t = Totals()
-        if t != totals {
-            if t.left != totals.left { onEvent(.press(.left)) }
-            if t.right != totals.right { onEvent(.press(.right)) }
-            if t.other != totals.other { onEvent(.press(.both)) }
-            if t.scroll != totals.scroll { onEvent(.scroll) }
-            if t.key != totals.key { onKey(!NSEvent.modifierFlags.isDisjoint(with: [.command, .control])) }
-            totals = t
-        }
+        let left = t.left != totals.left, right = t.right != totals.right, other = t.other != totals.other
+        if left { onEvent(.press(.left)) }
+        if right { onEvent(.press(.right)) }
+        if other { onEvent(.press(.both)) }
+
+        // A click can begin and end between polls. Pair it with a release even if we never saw the button down.
         let down = [CGMouseButton.left, .right, .center].contains { CGEventSource.buttonState(.combinedSessionState, button: $0) }
-        if isDown, !down { onEvent(.release) }
+        if !down && (isDown || left || right || other) { onEvent(.release) }
         isDown = down
+
+        if t.scroll != totals.scroll { onEvent(.scroll) }
+        if t.key != totals.key { onKey(!NSEvent.modifierFlags.isDisjoint(with: [.command, .control])) }
+        totals = t
     }
 
     /// Forgets what happened while nobody was looking.

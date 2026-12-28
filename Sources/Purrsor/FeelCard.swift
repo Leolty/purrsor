@@ -8,18 +8,19 @@ struct FeelCard: View {
     let isWide: Bool
 
     var body: some View {
+        let tr = preferences.strings
         VStack(alignment: .leading, spacing: isWide ? 8 : 10) {
             HStack {
-                Text("How it moves").font(.system(size: 13, weight: .semibold))
+                Text(tr("How it moves")).font(.system(size: 13, weight: .semibold))
                 Spacer()
-                Button { preferences.feel = Feel() } label: { Text("Reset").font(.system(size: 12)).underline() }
+                Button { preferences.feel = Feel() } label: { Text(tr("Reset")).font(.system(size: 12)).underline() }
                     .buttonStyle(.plain).opacity(preferences.feel == Feel() ? 0 : 0.6).disabled(preferences.feel == Feel())
             }
             let layout = isWide ? AnyLayout(HStackLayout(spacing: 28)) : AnyLayout(VStackLayout(spacing: 8))
             layout {
-                slider("Chase", "How far a fast pointer gets away from it", "close", "far", \.chase, Feel.chases) { "\(Int(($0 * 100).rounded()))%" }
-                slider("Stretch", "How long it gets when it drags something", "short", "long", \.stretch, Feel.stretches) { "\(Int(($0 * 100).rounded()))%" }
-                slider("Turn", "How soon it shows its face after you stop", "soon", "late", \.turn, Feel.turns) { String(format: "%.1f s", $0) }
+                slider(tr("Chase"), tr("How far a fast pointer gets away from it"), tr("close"), tr("far"), \.chase, Feel.chases) { "\(Int(($0 * 100).rounded()))%" }
+                slider(tr("Stretch"), tr("How long it gets when it drags something"), tr("short"), tr("long"), \.stretch, Feel.stretches) { "\(Int(($0 * 100).rounded()))%" }
+                slider(tr("Turn"), tr("How soon it shows its face after you stop"), tr("soon"), tr("late"), \.turn, Feel.turns) { tr("%.1f s", Double($0)) }
             }
         }
         .padding(16).card()

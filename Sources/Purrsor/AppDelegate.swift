@@ -1,5 +1,6 @@
 import AppKit
 import CatKit
+import Combine
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     private let preferences = Preferences()
@@ -7,6 +8,7 @@ import CatKit
     private var menu: StatusMenu?
     private var home: HomeWindow?
     private var shortcut: HotKey?
+    private var languageChanges: AnyCancellable?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
@@ -26,10 +28,12 @@ import CatKit
             if Rehearsal.isOffstage { NSApp.setActivationPolicy(.accessory) }
             #endif
             menu = StatusMenu(stage: stage, preferences: preferences) { [weak self] in self?.openHome($0) }
-            NSApp.mainMenu = MainMenu.make { [weak self] in self?.openHome($0) }
+            languageChanges = preferences.$strings.removeDuplicates().sink { [weak self] strings in
+                NSApp.mainMenu = MainMenu.make(strings: strings) { [weak self] in self?.openHome($0) }
+            }
             shortcut = HotKey { stage.set(.byHand, !stage.isPausedByHand) }
             #if DEBUG
-            Rehearsal.extras = ["home": { [weak self] in self?.openHome(.playground) }, "look": { [weak self] in self?.openHome(.look) }, "settings": { [weak self] in self?.openHome(.settings) }, "close": { NSApp.keyWindow?.performClose(nil) }, "about": About.show, "menu": { [weak self] in self?.menu?.showBriefly() }, "pause": { stage.set(.byHand, !stage.isPausedByHand) }, "grab": { stage.rehearse(holding: true) }, "drop": { stage.rehearse(holding: false) }]
+            Rehearsal.extras = ["home": { [weak self] in self?.openHome(.playground) }, "look": { [weak self] in self?.openHome(.look) }, "settings": { [weak self] in self?.openHome(.settings) }, "close": { NSApp.keyWindow?.performClose(nil) }, "about": { [weak self] in if let self { About.show(self.preferences.strings) } }, "menu": { [weak self] in self?.menu?.showBriefly() }, "pause": { stage.set(.byHand, !stage.isPausedByHand) }, "grab": { stage.rehearse(holding: true) }, "drop": { stage.rehearse(holding: false) }]
             Rehearsal.extras["table grab"] = { [weak self] in self?.home?.model.playground.table.rehearsePress(); stage.rehearse(holding: true) }
             Rehearsal.extras["table drop"] = { [weak self] in self?.home?.model.playground.table.rehearseRelease(); stage.rehearse(holding: false) }
             Rehearsal.extras["film"] = { [weak self] in self?.home?.model.playground.setFilm(true) }
@@ -39,8 +43,8 @@ import CatKit
             #endif
         } catch {
             let alert = NSAlert()
-            alert.messageText = "Purrsor can’t draw the cat on this Mac"
-            alert.informativeText = "It needs a graphics processor that supports Metal. Your normal pointer has not been changed.\n\n\(error.localizedDescription)"
+            alert.messageText = preferences.strings("Purrsor can’t draw the cat on this Mac")
+            alert.informativeText = preferences.strings("It needs a graphics processor that supports Metal. Your normal pointer has not been changed.") + "\n\n" + error.localizedDescription
             alert.runModal()
             NSApp.terminate(nil)
             return
@@ -77,6 +81,8 @@ import CatKit
         }
     }
     #endif
+
+    func applicationDidBecomeActive(_ notification: Notification) { preferences.refreshSystemLanguage() }
 
     func applicationWillTerminate(_ notification: Notification) { stage?.stop() }
 

@@ -14,7 +14,7 @@ import AppKit
         @objc private func fire() { run?() }
     }
 
-    static func make(open: @escaping (HomeWindow.Page) -> Void) -> NSMenu {
+    static func make(strings tr: L10n, open: @escaping (HomeWindow.Page) -> Void) -> NSMenu {
         func standard(_ title: String, _ action: Selector, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = .command) -> NSMenuItem {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
             item.keyEquivalentModifierMask = modifiers
@@ -29,20 +29,23 @@ import AppKit
             return menu
         }
         _ = menu("Purrsor", [
-            Item("About Purrsor") { About.show() }, Item("Check for Updates…") { Task { await Updates.check() } }, .separator(),
-            Item("Settings…", key: ",") { open(.settings) }, .separator(),
-            standard("Hide Purrsor", #selector(NSApplication.hide(_:)), "h"), standard("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]), standard("Show All", #selector(NSApplication.unhideAllApplications(_:))), .separator(),
-            standard("Quit Purrsor", #selector(NSApplication.terminate(_:)), "q"),
+            Item(tr("About Purrsor")) { About.show(tr) }, Item(tr("Check for Updates…")) { Task { await Updates.check(tr) } }, .separator(),
+            Item(tr("Settings…"), key: ",") { open(.settings) }, .separator(),
+            standard(tr("Hide Purrsor"), #selector(NSApplication.hide(_:)), "h"),
+            standard(tr("Hide Others"), #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
+            standard(tr("Show All"), #selector(NSApplication.unhideAllApplications(_:))), .separator(),
+            standard(tr("Quit Purrsor"), #selector(NSApplication.terminate(_:)), "q"),
         ])
-        _ = menu("Edit", [
-            standard("Undo", Selector(("undo:")), "z"), standard("Redo", Selector(("redo:")), "z", [.command, .shift]), .separator(),
-            standard("Cut", #selector(NSText.cut(_:)), "x"), standard("Copy", #selector(NSText.copy(_:)), "c"), standard("Paste", #selector(NSText.paste(_:)), "v"), standard("Select All", #selector(NSText.selectAll(_:)), "a"),
+        _ = menu(tr("Edit"), [
+            standard(tr("Undo"), Selector(("undo:")), "z"), standard(tr("Redo"), Selector(("redo:")), "z", [.command, .shift]), .separator(),
+            standard(tr("Cut"), #selector(NSText.cut(_:)), "x"), standard(tr("Copy"), #selector(NSText.copy(_:)), "c"),
+            standard(tr("Paste"), #selector(NSText.paste(_:)), "v"), standard(tr("Select All"), #selector(NSText.selectAll(_:)), "a"),
         ])
-        _ = menu("View", zip(HomeWindow.Page.allCases, 1...).map { page, i in Item(page.rawValue, key: "\(i)") { open(page) } })
-        NSApp.windowsMenu = menu("Window", [
-            standard("Close", #selector(NSWindow.performClose(_:)), "w"), standard("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m"),
+        _ = menu(tr("View"), zip(HomeWindow.Page.allCases, 1...).map { page, i in Item(tr(page.rawValue), key: "\(i)") { open(page) } })
+        NSApp.windowsMenu = menu(tr("Window"), [
+            standard(tr("Close"), #selector(NSWindow.performClose(_:)), "w"), standard(tr("Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m"),
         ])
-        NSApp.helpMenu = menu("Help", [Item("Purrsor on GitHub") { NSWorkspace.shared.open(About.repository) }])
+        NSApp.helpMenu = menu(tr("Help"), [Item(tr("Purrsor on GitHub")) { NSWorkspace.shared.open(About.repository) }])
         return bar
     }
 }

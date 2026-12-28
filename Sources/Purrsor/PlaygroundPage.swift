@@ -124,18 +124,20 @@ struct PlaygroundPage: View {
     @ObservedObject var tiles: Tiles
     @ObservedObject var playground: Playground
 
+    private var tr: L10n { preferences.strings }
+
     var body: some View {
         VStack(spacing: 12) {
             VStack(spacing: 3) {
                 Text(headline).font(.system(size: 19, weight: .semibold))
-                Text("Rub back and forth to pet your cat, or go in circles to make it dizzy. Click a picture to see that trick.").font(.system(size: 13)).opacity(0.62)
+                Text(tr("Rub back and forth to pet your cat, or go in circles to make it dizzy. Click a picture to see that trick.")).font(.system(size: 13)).opacity(0.62)
             }
             .padding(.bottom, 4)
             HStack(spacing: 12) {
                 table
                 VStack(alignment: .leading, spacing: 10) {
-                    Letter(clicks: playground.clicks) { playground.clicks += 1 }
-                    TextField("Type here, and both make room", text: $playground.words).textFieldStyle(.plain).font(.system(size: 13))
+                    Letter(tr: tr, clicks: playground.clicks) { playground.clicks += 1 }
+                    TextField(tr("Type here, and both make room"), text: $playground.words).textFieldStyle(.plain).font(.system(size: 13))
                         .padding(.horizontal, 10).frame(height: 30)
                         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white))
                         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Style.ink.opacity(0.14), lineWidth: 1))
@@ -154,16 +156,16 @@ struct PlaygroundPage: View {
     }
 
     private var headline: String {
-        if stage.isPausedByHand { return "Your normal pointer is back" }
-        return preferences.dot == .always ? "The dot is your pointer. The cat chases it." : "Your pointer is a cat now"
+        if stage.isPausedByHand { return tr("Your normal pointer is back") }
+        return preferences.dot == .always ? tr("The dot is your pointer. The cat chases it.") : tr("Your pointer is a cat now")
     }
 
     // MARK: Things to use
 
     private var table: some View {
         ZStack(alignment: .bottom) {
-            TableView(table: playground.table)
-            Text("Drag, throw or right-click these. The files are only pretend.").font(.system(size: 11)).opacity(0.5).padding(.bottom, 10).allowsHitTesting(false)
+            TableView(table: playground.table, strings: tr)
+            Text(tr("Drag, throw or right-click these. The files are only pretend.")).font(.system(size: 11)).opacity(0.5).padding(.bottom, 10).allowsHitTesting(false)
             if playground.isFilmOn { film }
         }
         .card()
@@ -173,8 +175,8 @@ struct PlaygroundPage: View {
     private var film: some View {
         VStack(spacing: 6) {
             Image(systemName: "play.fill").font(.system(size: 22))
-            Text("A pretend film").font(.system(size: 15, weight: .semibold)).padding(.top, 4)
-            Text("Let go of the mouse. After three seconds the cat and the dot are out of your way. Move it, and they are back.").font(.system(size: 12)).opacity(0.7).multilineTextAlignment(.center).frame(width: 270)
+            Text(tr("A pretend film")).font(.system(size: 15, weight: .semibold)).padding(.top, 4)
+            Text(tr("Let go of the mouse. After three seconds the cat and the dot are out of your way. Move it, and they are back.")).font(.system(size: 12)).opacity(0.7).multilineTextAlignment(.center).frame(width: 270)
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -186,8 +188,8 @@ struct PlaygroundPage: View {
     private var list: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Things to knock over,\nto scroll through").font(.system(size: 12, weight: .semibold)).padding(.bottom, 6)
-                ForEach(PlaygroundPage.victims, id: \.self) { Text($0).font(.system(size: 12)).opacity(0.75).frame(height: 23) }
+                Text(tr("Things to knock over,\nto scroll through")).font(.system(size: 12, weight: .semibold)).padding(.bottom, 6)
+                ForEach(PlaygroundPage.victims, id: \.self) { Text(tr($0)).font(.system(size: 12)).opacity(0.75).frame(height: 23) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14).padding(.vertical, 14)
@@ -205,12 +207,12 @@ struct PlaygroundPage: View {
                 Button { perform(tile) } label: {
                     VStack(spacing: 1) {
                         Picture(tiles: tiles, id: tile.id).frame(width: Tiles.size.width, height: Tiles.size.height)
-                        Text(tile.id).font(.system(size: 11.5, weight: tiles.active == tile.id ? .bold : .regular)).lineLimit(1).fixedSize()
+                        Text(tr(tile.id)).font(.system(size: 11.5, weight: tiles.active == tile.id ? .bold : .regular)).lineLimit(1).fixedSize()
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(tile.id)
+                .accessibilityLabel(tr(tile.id))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

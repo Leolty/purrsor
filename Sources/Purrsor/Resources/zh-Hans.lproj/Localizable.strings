@@ -1,0 +1,213 @@
+/* Main menu */
+"About Purrsor" = "关于 Purrsor";
+"Check for Updates…" = "检查更新…";
+"Settings…" = "设置…";
+"Hide Purrsor" = "隐藏 Purrsor";
+"Hide Others" = "隐藏其他应用";
+"Show All" = "全部显示";
+"Quit Purrsor" = "退出 Purrsor";
+"Edit" = "编辑";
+"Undo" = "撤销";
+"Redo" = "重做";
+"Cut" = "剪切";
+"Copy" = "拷贝";
+"Paste" = "粘贴";
+"Select All" = "全选";
+"View" = "显示";
+"Playground" = "互动体验";
+"Look" = "外观";
+"Settings" = "设置";
+"Window" = "窗口";
+"Close" = "关闭";
+"Minimize" = "最小化";
+"Help" = "帮助";
+"Purrsor on GitHub" = "在 GitHub 上查看 Purrsor";
+
+/* Status menu */
+"Bring the Cat Back" = "恢复猫咪光标";
+"Use the Normal Pointer" = "使用系统指针";
+"Always Use It in %@" = "在 %@ 中始终使用系统指针";
+"Character" = "角色";
+"Black cat" = "黑猫";
+"Orange cat" = "橘猫";
+"Change Its Look…" = "更改外观…";
+"Size" = "大小";
+"Dot" = "光标点";
+"Always" = "始终显示";
+"Only When the Cat Is Away" = "仅在猫咪远离时显示";
+"Never" = "从不显示";
+"Change Its Color…" = "更改颜色…";
+"Sounds" = "音效";
+"Naps" = "打盹";
+"Hide While Typing" = "键入时隐藏";
+"Ball of Yarn" = "毛线球";
+"Open Purrsor…" = "打开 Purrsor…";
+"Open at Login" = "登录时启动";
+
+/* Login items, About and updates */
+"macOS didn’t accept the change" = "macOS 无法更改登录项";
+"Move Purrsor to your Applications folder and try again, or change it in System Settings under General, Login Items.\n\n%@" = "请将 Purrsor 移到“应用程序”文件夹后重试，也可以前往“系统设置”中的“通用”更改登录项。\n\n%@";
+"OK" = "好";
+"bitan paul’s post on X" = "Bitan Paul 在 X 上的帖子";
+"Inspired by, and a replica of, the cat cursor in %@." = "Purrsor 复刻了 %@中展示的猫咪光标。";
+"Built by Claude Code (Opus 5.6 Max)." = "由 Claude Code（Opus 5.6 Max）开发。";
+"Source code" = "源代码";
+"Free and open source under the MIT License." = "免费开源，采用 MIT 许可证。";
+"Purrsor %@ is available" = "发现新版本 Purrsor %@";
+"You have version %@." = "当前版本为 %@。";
+"Open the Download Page" = "打开下载页面";
+"Later" = "稍后";
+"Purrsor is up to date" = "Purrsor 已是最新版本";
+"Version %@ is the newest one." = "最新版本为 %@。";
+"Couldn’t check for updates" = "无法检查更新";
+
+/* Window */
+"Use the normal pointer" = "使用系统指针";
+"Bring the cat back" = "恢复猫咪光标";
+"⌃⌥⌘P does the same from anywhere" = "在任何应用中按 ⌃⌥⌘P 即可切换";
+"Purrsor can’t draw the cat on this Mac" = "Purrsor 无法在这台 Mac 上绘制猫咪";
+"It needs a graphics processor that supports Metal. Your normal pointer has not been changed." = "需要支持 Metal 的图形处理器。系统指针保持不变。";
+
+/* Settings */
+"Language" = "语言";
+"Follow macOS or choose a language for Purrsor." = "跟随 macOS，或单独设置 Purrsor 的显示语言。";
+"Follow System" = "跟随系统";
+"About" = "关于";
+"Check for updates" = "检查更新";
+"Marks the exact spot you click. “When away” shows it only while the cat isn’t next to it." = "光标点标出点击位置。选择“远离时显示”，仅在猫咪离开光标点时显示。";
+"When away" = "远离时显示";
+"Dot on top" = "光标点置顶";
+"You always see the spot you click. Without this, the paw lands on the dot and covers it." = "让光标点显示在猫爪上方，方便看清点击位置。";
+"Hide while typing" = "键入时隐藏";
+"Makes room for your text. Move the mouse to bring both back." = "打字时隐藏猫咪和光标点，移动鼠标即可恢复。";
+"Sits down after three quiet seconds, then falls asleep." = "鼠标静止 3 秒后，猫咪会坐下，随后入睡。";
+"A meow when the volume changes, a purr when you pet the cat by rubbing back and forth." = "调节音量时猫咪会喵一声，来回抚摸时会打呼噜。";
+"Voice" = "猫叫声";
+"Real cats. Choose one to hear it." = "真实录音，点选即可试听。";
+"Mix" = "轮换";
+"Meow" = "喵呜";
+"Mrow" = "喵嗷";
+"Mew" = "喵";
+"Purr" = "呼噜声";
+"Also real. The kitten is brighter." = "来自真实录音，幼猫的呼噜声更清亮。";
+"Kitten" = "幼猫";
+"Hear it again" = "再听一次";
+"Open at login" = "登录时启动";
+"Starts quietly, without this window." = "启动时在后台运行，不打开主窗口。";
+"Shortcut" = "快捷键";
+"Switches between the cat and your normal pointer, from anywhere." = "在任何应用中切换猫咪光标和系统指针。";
+"Ball of yarn" = "毛线球";
+"Lies on your desktop, to be dragged and batted around." = "在桌面上放一个毛线球，可以拖动它和猫咪玩。";
+"Normal pointer in" = "在这些应用中使用系统指针";
+"Add App…" = "添加应用…";
+"No apps yet. Add those where a cat would be in the way, such as games or drawing apps." = "尚未添加应用。可以添加游戏或绘图工具等需要精确操作的应用。";
+"Bring the cat back in %@" = "在 %@ 中恢复猫咪光标";
+"Add" = "添加";
+"In which apps do you want your normal pointer?" = "请选择要使用系统指针的应用。";
+
+/* Appearance and motion */
+"Your character" = "角色预览";
+"Drag to turn, double-click to turn back" = "拖动可旋转角色，双击可恢复朝向";
+"Your pointer changes right away." = "更改会立即生效。";
+"Undo changes" = "恢复默认外观";
+"Makes this character look the way it was drawn" = "将当前角色恢复为最初的外观";
+"Fur" = "毛色";
+"Pattern" = "花纹";
+"Plain" = "纯色";
+"Stripes" = "条纹";
+"Socks" = "袜套";
+"Eyes" = "眼睛";
+"Outline" = "轮廓";
+"Edge" = "描边";
+"Sharp" = "清晰";
+"Soft" = "柔和";
+"None" = "无";
+"Without an edge, a light dot can be hard to find" = "没有描边时，浅色光标点可能不够醒目";
+"Reset" = "重置";
+"Picks the color that suits the dot" = "自动选择与光标点搭配的描边颜色";
+"Any other color" = "自选颜色";
+"Ears" = "耳朵";
+"Tail" = "尾巴";
+"Body" = "身体";
+"How it moves" = "动作设置";
+"Chase" = "跟随距离";
+"How far a fast pointer gets away from it" = "快速移动鼠标时，猫咪与指针之间的距离";
+"close" = "近";
+"far" = "远";
+"Stretch" = "拉伸";
+"How long it gets when it drags something" = "拖动物品时，猫咪的身体能拉多长";
+"short" = "短";
+"long" = "长";
+"Turn" = "回头延迟";
+"How soon it shows its face after you stop" = "指针停下后，猫咪过多久会转头看你";
+"soon" = "早";
+"late" = "晚";
+"%.1f s" = "%.1f 秒";
+
+/* Playground */
+"Your normal pointer is back" = "已恢复系统指针";
+"The dot is your pointer. The cat chases it." = "光标点指到哪儿，小猫就追到哪儿";
+"Your pointer is a cat now" = "你的指针变成了一只猫";
+"Rub back and forth to pet your cat, or go in circles to make it dizzy. Click a picture to see that trick." = "来回移动鼠标摸摸小猫，画圈会让它头晕。点按图标可以预览动作。";
+"Type here, and both make room" = "在这里打字，小猫和光标点会让开";
+"Drag, throw or right-click these. The files are only pretend." = "试试拖动、抛掷或右键点按。这里的文件都是模拟的。";
+"A pretend film" = "模拟观影";
+"Let go of the mouse. After three seconds the cat and the dot are out of your way. Move it, and they are back." = "停下鼠标，三秒后小猫和光标点就会隐藏。再动动鼠标，它们就回来了。";
+
+/* Files and table */
+"meow.txt" = "喵喵.txt";
+"nap plans.txt" = "午睡计划.txt";
+"meow %@.txt" = "喵喵 %@.txt";
+"nap %@.txt" = "午睡 %@.txt";
+"%@, a made-up file" = "%@，模拟文件";
+"A table with a ball of yarn and two made-up files" = "桌上有一个毛线球和两个模拟文件";
+"Duplicate" = "制作副本";
+"Throw Away" = "丢弃";
+"Tidy Up" = "整理桌面";
+
+/* Text selection and link */
+"Over words like these, the dot sits on an I-beam. Select a few: your cat only grabs things." = "移到文字上，光标点会落在工字形指针上。试着选几个字，小猫只抓物品，不抓文字。";
+"a link" = "链接";
+"Over %@ it gets a ring. %@" = "移到%@上，光标点外会多一圈圆环。%@";
+"This one leads nowhere." = "这个链接不会跳转。";
+"You have clicked it once." = "你点了 1 次。";
+"You have clicked it %@ times." = "你点了 %@ 次。";
+
+/* Scroll list */
+"Things to knock over,\nto scroll through" = "往下滚动，看看小猫\n想打翻什么";
+"a full cup" = "装得满满的杯子";
+"a pen" = "一支笔";
+"the other pen" = "另一支笔";
+"your keys" = "你的钥匙";
+"one sock" = "一只袜子";
+"a plant" = "一盆绿植";
+"a glass of water" = "一杯水";
+"the remote" = "遥控器";
+"an earring" = "一只耳环";
+"a candle" = "一支蜡烛";
+"the phone" = "手机";
+"a photo" = "一张照片";
+"a spoon" = "一把勺子";
+"the salt" = "盐罐";
+"homework" = "作业本";
+"a tower of blocks" = "一座积木塔";
+"a very small box" = "一个小小的盒子";
+"the alarm clock" = "闹钟";
+"your glasses" = "你的眼镜";
+"a cookie" = "一块饼干";
+"the cat bowl" = "猫碗";
+"nothing at all" = "什么都不打翻";
+
+/* Action tiles */
+"Move" = "移动";
+"Left click" = "左键单击";
+"Right click" = "右键单击";
+"Middle click" = "中键单击";
+"Drag" = "拖动";
+"Scroll" = "滚动";
+"Pet" = "摸摸";
+"Circle" = "画圈";
+"Volume" = "音量";
+"Load" = "加载";
+"Nap" = "打盹";
+"Film" = "观影";

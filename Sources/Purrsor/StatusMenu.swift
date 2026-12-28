@@ -49,52 +49,54 @@ import ServiceManagement
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        let p = preferences, stage = stage, open = open
+        let p = preferences, stage = stage, open = open, tr = preferences.strings
         menu.removeAllItems()
 
-        let pause = Item(stage.isPausedByHand ? "Bring the Cat Back" : "Use the Normal Pointer") { stage.set(.byHand, !stage.isPausedByHand) }
+        let pause = Item(stage.isPausedByHand ? tr("Bring the Cat Back") : tr("Use the Normal Pointer")) { stage.set(.byHand, !stage.isPausedByHand) }
         pause.keyEquivalent = "p"
         pause.keyEquivalentModifierMask = [.control, .option, .command]
         menu.addItem(pause)
         if let front = NSWorkspace.shared.frontmostApplication, let id = front.bundleIdentifier, id != Bundle.main.bundleIdentifier {
             let isOn = p.pausedApps.contains(id)
-            menu.addItem(Item("Always Use It in \(front.localizedName ?? id)", on: isOn) { if isOn { p.pausedApps.remove(id) } else { p.pausedApps.insert(id) } })
+            menu.addItem(Item(tr("Always Use It in %@", front.localizedName ?? id), on: isOn) { if isOn { p.pausedApps.remove(id) } else { p.pausedApps.insert(id) } })
         }
         menu.addItem(.separator())
-        menu.addItem(submenu("Character", Pet.all.map { pet in Item(pet.name, on: p.pet.id == pet.id) { p.choose(pet) } } + [.separator(), Item("Change Its Look…") { open(.look) }]))
-        menu.addItem(submenu("Size", [0.5, 0.75, 1, 1.5, 2].map { size in Item("\(Int(size * 100))%", on: abs(p.size - size) < 0.01) { p.size = size } }))
-        menu.addItem(submenu("Dot", [
-            Item("Always", on: p.dot == .always) { p.dot = .always }, Item("Only When the Cat Is Away", on: p.dot == .automatic) { p.dot = .automatic }, Item("Never", on: p.dot == .never) { p.dot = .never },
-            .separator(), Item("Change Its Color…") { open(.look) },
+        menu.addItem(submenu(tr("Character"), Pet.all.map { pet in Item(tr(pet.name), on: p.pet.id == pet.id) { p.choose(pet) } } + [.separator(), Item(tr("Change Its Look…")) { open(.look) }]))
+        menu.addItem(submenu(tr("Size"), [0.5, 0.75, 1, 1.5, 2].map { size in Item("\(Int(size * 100))%", on: abs(p.size - size) < 0.01) { p.size = size } }))
+        menu.addItem(submenu(tr("Dot"), [
+            Item(tr("Always"), on: p.dot == .always) { p.dot = .always },
+            Item(tr("Only When the Cat Is Away"), on: p.dot == .automatic) { p.dot = .automatic },
+            Item(tr("Never"), on: p.dot == .never) { p.dot = .never },
+            .separator(), Item(tr("Change Its Color…")) { open(.look) },
         ]))
-        menu.addItem(Item("Sounds", on: p.sounds) { p.sounds.toggle() })
-        menu.addItem(Item("Naps", on: p.naps) { p.naps.toggle() })
-        menu.addItem(Item("Hide While Typing", on: p.hidesWhileTyping) { p.hidesWhileTyping.toggle() })
-        menu.addItem(Item("Ball of Yarn", on: p.yarn) { p.yarn.toggle() })
+        menu.addItem(Item(tr("Sounds"), on: p.sounds) { p.sounds.toggle() })
+        menu.addItem(Item(tr("Naps"), on: p.naps) { p.naps.toggle() })
+        menu.addItem(Item(tr("Hide While Typing"), on: p.hidesWhileTyping) { p.hidesWhileTyping.toggle() })
+        menu.addItem(Item(tr("Ball of Yarn"), on: p.yarn) { p.yarn.toggle() })
         menu.addItem(.separator())
-        menu.addItem(Item("Open Purrsor…") { open(nil) })
-        menu.addItem(Item("Settings…", key: ",") { open(.settings) })
-        menu.addItem(Item("Open at Login", on: LoginItem.isOn) { LoginItem.isOn.toggle() })
-        menu.addItem(Item("Check for Updates…") { Task { await Updates.check() } })
-        menu.addItem(Item("About Purrsor") { About.show() })
+        menu.addItem(Item(tr("Open Purrsor…")) { open(nil) })
+        menu.addItem(Item(tr("Settings…"), key: ",") { open(.settings) })
+        menu.addItem(Item(tr("Open at Login"), on: LoginItem.isOn) { LoginItem.set(!LoginItem.isOn, strings: tr) })
+        menu.addItem(Item(tr("Check for Updates…")) { Task { await Updates.check(tr) } })
+        menu.addItem(Item(tr("About Purrsor")) { About.show(tr) })
         menu.addItem(.separator())
-        menu.addItem(Item("Quit Purrsor") { NSApp.terminate(nil) })
+        menu.addItem(Item(tr("Quit Purrsor")) { NSApp.terminate(nil) })
     }
 }
 
 @MainActor enum LoginItem {
-    static var isOn: Bool {
-        get { SMAppService.mainApp.status == .enabled }
-        set {
-            do {
-                if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-            } catch {
-                let alert = NSAlert()
-                alert.messageText = "macOS didn’t accept the change"
-                alert.informativeText = "Move Purrsor to your Applications folder and try again, or change it in System Settings under General, Login Items.\n\n\(error.localizedDescription)"
-                NSApp.comeForward()
-                alert.runModal()
-            }
+    static var isOn: Bool { SMAppService.mainApp.status == .enabled }
+
+    static func set(_ enabled: Bool, strings tr: L10n) {
+        do {
+            if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = tr("macOS didn’t accept the change")
+            alert.informativeText = tr("Move Purrsor to your Applications folder and try again, or change it in System Settings under General, Login Items.\n\n%@", error.localizedDescription)
+            alert.addButton(withTitle: tr("OK"))
+            NSApp.comeForward()
+            alert.runModal()
         }
     }
 }
@@ -103,7 +105,7 @@ import ServiceManagement
     static let repository = URL(string: "https://github.com/Leolty/purrsor")!
     static let post = URL(string: "https://x.com/bitan_builds/status/2136065279038029899")!
 
-    static func show() {
+    static func show(_ tr: L10n) {
         let text = NSMutableAttributedString()
         let style = NSMutableParagraphStyle()
         style.alignment = .center
@@ -113,12 +115,17 @@ import ServiceManagement
             attributes[.link] = link
             text.append(NSAttributedString(string: s, attributes: attributes))
         }
-        add("Inspired by, and a replica of, the cat cursor in ")
-        add("bitan paul’s post on X", post)
-        add(".\nBuilt by Claude Code (Opus 5.6 Max).\n")
-        add("Source code", repository)
+        let credit = tr("bitan paul’s post on X")
+        add(tr("Inspired by, and a replica of, the cat cursor in %@.", credit))
+        let range = text.mutableString.range(of: credit)
+        if range.location != NSNotFound { text.addAttribute(.link, value: post, range: range) }
+        add("\n" + tr("Built by Claude Code (Opus 5.6 Max).") + "\n")
+        add(tr("Source code"), repository)
         NSApp.comeForward()
-        NSApp.orderFrontStandardAboutPanel(options: [.credits: text])
+        NSApp.orderFrontStandardAboutPanel(options: [
+            .credits: text,
+            .init(rawValue: "Copyright"): tr("Free and open source under the MIT License."),
+        ])
     }
 }
 
@@ -135,7 +142,7 @@ extension NSApplication {
 
     static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "test"
 
-    static func check() async {
+    static func check(_ tr: L10n) async {
         let alert = NSAlert(), current = version
         do {
             var request = URLRequest(url: URL(string: "https://api.github.com/repos/Leolty/purrsor/releases/latest")!, timeoutInterval: 15)
@@ -143,20 +150,21 @@ extension NSApplication {
             let (data, _) = try await URLSession.shared.data(for: request)
             let release = try JSONDecoder().decode(Release.self, from: data), newest = release.tag_name.trimmingCharacters(in: ["v"])
             if newest.compare(current, options: .numeric) == .orderedDescending {
-                alert.messageText = "Purrsor \(newest) is available"
-                alert.informativeText = "You have version \(current)."
-                alert.addButton(withTitle: "Open the Download Page")
-                alert.addButton(withTitle: "Later")
+                alert.messageText = tr("Purrsor %@ is available", newest)
+                alert.informativeText = tr("You have version %@.", current)
+                alert.addButton(withTitle: tr("Open the Download Page"))
+                alert.addButton(withTitle: tr("Later"))
                 NSApp.comeForward()
                 if alert.runModal() == .alertFirstButtonReturn { NSWorkspace.shared.open(release.html_url) }
                 return
             }
-            alert.messageText = "Purrsor is up to date"
-            alert.informativeText = "Version \(current) is the newest one."
+            alert.messageText = tr("Purrsor is up to date")
+            alert.informativeText = tr("Version %@ is the newest one.", current)
         } catch {
-            alert.messageText = "Couldn’t check for updates"
+            alert.messageText = tr("Couldn’t check for updates")
             alert.informativeText = error.localizedDescription
         }
+        alert.addButton(withTitle: tr("OK"))
         NSApp.comeForward()
         alert.runModal()
     }

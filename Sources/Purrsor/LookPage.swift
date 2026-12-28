@@ -67,7 +67,6 @@ private struct MirrorView: NSViewRepresentable {
             layer?.addSublayer(mirror.layer)
             setAccessibilityElement(true)
             setAccessibilityRole(.image)
-            setAccessibilityLabel("Your character")
         }
         required init?(coder: NSCoder) { nil }
 
@@ -84,8 +83,9 @@ private struct MirrorView: NSViewRepresentable {
     }
 
     let mirror: Mirror
+    let label: String
     func makeNSView(context: Context) -> Glass { Glass(mirror) }
-    func updateNSView(_ view: Glass, context: Context) {}
+    func updateNSView(_ view: Glass, context: Context) { view.setAccessibilityLabel(label) }
 }
 
 /// Small pictures of the characters, drawn once for every look.
@@ -109,6 +109,7 @@ private struct MirrorView: NSViewRepresentable {
 struct LookPage: View {
     @ObservedObject var preferences: Preferences
     let mirror: Mirror, portraits: Portraits
+    private var tr: L10n { preferences.strings }
 
     private static let furs = [0x030303, 0x7C828A, 0xF5F2EC, 0xF0DFC4, 0xEB8C33, 0x6B4A34], eyes = [0xE2B546, 0x63B85C, 0x59B7FF, 0xDD7A2E, 0xF28AB2, 0xF7F2E6]
     private static let borders = [0xF4F4F2, 0x17171A, 0xE5B43A, 0xE8483A, 0x3D8BFF, 0x7C828A], marks = [0xF6F4ED, 0x3A3A3D, 0x7C828A, 0xC36111, 0x4A3A32, 0xF3A6C0]
@@ -118,20 +119,20 @@ struct LookPage: View {
     var body: some View {
         HStack(alignment: .top, spacing: 28) {
             VStack(spacing: 12) {
-                MirrorView(mirror: mirror).frame(width: Mirror.size.width, height: Mirror.size.height)
+                MirrorView(mirror: mirror, label: tr("Your character")).frame(width: Mirror.size.width, height: Mirror.size.height)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .help("Drag to turn, double-click to turn back")
+                    .help(tr("Drag to turn, double-click to turn back"))
                 characters
             }
             VStack(alignment: .leading, spacing: 12) {
                 colors
                 shape
                 HStack {
-                    Text("Your pointer changes right away.").font(.system(size: 12)).opacity(0.55)
+                    Text(tr("Your pointer changes right away.")).font(.system(size: 12)).opacity(0.55)
                     Spacer()
-                    Pill("Undo changes") { preferences.taste = Taste() }
+                    Pill(tr("Undo changes")) { preferences.taste = Taste() }
                         .disabled(!hasChanges).opacity(hasChanges ? 1 : 0.4)
-                        .help("Makes this character look the way it was drawn")
+                        .help(tr("Makes this character look the way it was drawn"))
                 }
             }
         }
@@ -160,7 +161,7 @@ struct LookPage: View {
         return Button { preferences.choose(pet) } label: {
             layout {
                 Image(nsImage: portraits.of(preferences.dressed(pet))).frame(width: 60, height: 60)
-                Text(pet.name).font(.system(size: isShort ? 13 : 11, weight: isOn ? .semibold : .medium)).lineLimit(1).fixedSize()
+                Text(tr(pet.name)).font(.system(size: isShort ? 13 : 11, weight: isOn ? .semibold : .medium)).lineLimit(1).fixedSize()
             }
             .padding(.leading, 6).padding(.trailing, isShort ? 14 : 6).frame(minWidth: 82).frame(height: isShort ? 64 : 84)
             .card()
@@ -175,25 +176,25 @@ struct LookPage: View {
 
     private var colors: some View {
         VStack(spacing: 9) {
-            row("Fur") { swatches(Self.furs, now: look.fur, \.fur, "Fur") }
-            row("Pattern") {
-                Choice(options: [(.plain, "Plain"), (.tabby, "Stripes"), (.socks, "Socks")], chosen: look.pattern, choose: { choosePattern($0) }, height: 24)
+            row(tr("Fur")) { swatches(Self.furs, now: look.fur, \.fur, tr("Fur")) }
+            row(tr("Pattern")) {
+                Choice(options: [(.plain, tr("Plain")), (.tabby, tr("Stripes")), (.socks, tr("Socks"))], chosen: look.pattern, choose: { choosePattern($0) }, height: 24)
                 Spacer(minLength: 0)
             }
-            if look.pattern != .plain { row("") { swatches(Self.marks, now: look.marks, \.marks, "Pattern") } }
-            row("Eyes") { swatches(Self.eyes, now: look.eyes.ring, \.eyes, "Eyes") }
-            row("Outline") { swatches(Self.borders, now: look.border, \.border, "Outline") }
+            if look.pattern != .plain { row("") { swatches(Self.marks, now: look.marks, \.marks, tr("Pattern")) } }
+            row(tr("Eyes")) { swatches(Self.eyes, now: look.eyes.ring, \.eyes, tr("Eyes")) }
+            row(tr("Outline")) { swatches(Self.borders, now: look.border, \.border, tr("Outline")) }
             Rectangle().fill(Style.ink.opacity(0.07)).frame(height: 1)
-            row("Dot") { swatches(Self.dots, now: preferences.dotColor, "Dot") { preferences.dotColor = $0 } }
-            row("Edge") {
-                Choice(options: [(.sharp, "Sharp"), (.soft, "Soft"), (.none, "None")], chosen: preferences.edgeStyle, choose: { preferences.edgeStyle = $0 }, height: 24)
-                    .help("Without an edge, a light dot can be hard to find")
+            row(tr("Dot")) { swatches(Self.dots, now: preferences.dotColor, tr("Dot")) { preferences.dotColor = $0 } }
+            row(tr("Edge")) {
+                Choice(options: [(.sharp, tr("Sharp")), (.soft, tr("Soft")), (.none, tr("None"))], chosen: preferences.edgeStyle, choose: { preferences.edgeStyle = $0 }, height: 24)
+                    .help(tr("Without an edge, a light dot can be hard to find"))
                 Spacer(minLength: 0)
                 if preferences.edgeColor != nil, preferences.edgeStyle != .none {
-                    Button { preferences.edgeColor = nil } label: { Text("Reset").font(.system(size: 12)).underline() }.buttonStyle(.plain).opacity(0.6).help("Picks the color that suits the dot")
+                    Button { preferences.edgeColor = nil } label: { Text(tr("Reset")).font(.system(size: 12)).underline() }.buttonStyle(.plain).opacity(0.6).help(tr("Picks the color that suits the dot"))
                 }
             }
-            row("") { swatches(Self.edges, now: mark.ink, "Edge") { preferences.edgeColor = $0 } }
+            row("") { swatches(Self.edges, now: mark.ink, tr("Edge")) { preferences.edgeColor = $0 } }
                 .disabled(preferences.edgeStyle == .none).opacity(preferences.edgeStyle == .none ? 0.35 : 1)
         }
         .padding(16).card()
@@ -237,7 +238,7 @@ struct LookPage: View {
             }
             Spacer(minLength: 0)
             ColorPicker(name, selection: Binding(get: { now.color }, set: { if let c = Vec3($0) { choose(c) } }), supportsOpacity: false).labelsHidden()
-                .help("Any other color")
+                .help(tr("Any other color"))
         }
     }
 
@@ -245,12 +246,12 @@ struct LookPage: View {
 
     private var shape: some View {
         VStack(spacing: 5) {
-            slider("Size", Binding(get: { preferences.size }, set: { preferences.size = $0 }), in: Preferences.sizes)
-            slider("Eyes", .eyes)
-            slider("Ears", .ears)
-            slider("Tail", .tail)
-            slider("Body", .body)
-            slider("Outline", .outline)
+            slider(tr("Size"), Binding(get: { preferences.size }, set: { preferences.size = $0 }), in: Preferences.sizes)
+            slider(tr("Eyes"), .eyes)
+            slider(tr("Ears"), .ears)
+            slider(tr("Tail"), .tail)
+            slider(tr("Body"), .body)
+            slider(tr("Outline"), .outline)
         }
         .padding(.horizontal, 16).padding(.vertical, 12).card()
     }
