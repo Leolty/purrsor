@@ -19,7 +19,7 @@ tiffutil -cathidpicheck "$work/backdrop/background.png" "$work/backdrop/backgrou
 "$catshot" gallery "$work/gallery"
 mkdir -p docs/pictures
 cp "$work/gallery/card.png" docs/page/card.png
-cp "$work/gallery/"{dot,target,beam,arrow,download}.png docs/pictures/
+cp "$work/gallery/"{dot,target,beam,arrow,download,play}.png docs/pictures/
 
 if ! command -v cwebp >/dev/null || ! command -v webpmux >/dev/null; then
     echo "cwebp and webpmux are not installed, so most pictures were not redrawn."

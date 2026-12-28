@@ -11,9 +11,12 @@
 
 <p align="center">A small cat that chases the mouse pointer on your Mac. It swats when you click,<br>meows when you change the volume and naps when you take a break.</p>
 
-<p align="center"><a href="https://github.com/Leolty/purrsor/releases/latest/download/Purrsor.dmg"><img src="docs/pictures/download.png" width="256" alt="Download for Mac"></a></p>
+<p align="center">
+  <a href="https://github.com/Leolty/purrsor/releases/latest/download/Purrsor.dmg"><img src="docs/pictures/download.png" width="256" alt="Download for Mac"></a>
+  <a href="https://leoii22.com/purrsor/"><img src="docs/pictures/play.png" width="256" alt="Play with the cat in your browser"></a>
+</p>
 
-<p align="center"><a href="https://leoii22.com/purrsor/"><b>Try it in your browser</b></a> · macOS 14 or later · Apple silicon and Intel · free</p>
+<p align="center">Free, for macOS 14 or later, Apple silicon and Intel.<br>Not sure yet? Play with it in your browser first, nothing to install.</p>
 
 <p align="center">
   <a href="https://github.com/Leolty/purrsor/releases/latest"><img src="https://img.shields.io/github/v/release/Leolty/purrsor?label=release&style=flat-square&labelColor=0b0b0b&color=e5b43a" alt="Latest release"></a>

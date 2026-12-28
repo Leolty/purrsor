@@ -56,7 +56,8 @@ case "gallery" where args.count > 1:
     try Gallery.shootDrag(renderer, to: folder.appendingPathComponent("tricks/drag"))
     try Gallery.drawMarks(to: folder)
     try save(Gallery.drawLooks(renderer), to: folder.appendingPathComponent("looks.png"))
-    try save(Gallery.drawButton(), to: folder.appendingPathComponent("download.png"))
+    try save(Gallery.drawButton("DOWNLOAD FOR MAC", isMain: true), to: folder.appendingPathComponent("download.png"))
+    try save(Gallery.drawButton("PLAY WITH THE CAT", isMain: false), to: folder.appendingPathComponent("play.png"))
     try save(Gallery.drawCard(renderer), to: folder.appendingPathComponent("card.png"))
 case "character" where args.count > 2:
     guard let pet = Pet.all.first(where: { $0.id == args[1] }) else { print("There is no character called \(args[1]). Put it into Pet.all in Sources/CatKit/Pet.swift."); exit(1) }

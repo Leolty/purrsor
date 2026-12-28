@@ -140,17 +140,18 @@ enum Gallery {
 
     // MARK: Button and card
 
-    static func drawButton(pixels: CGFloat = 2) -> CGImage? {
+    /// The main button is black. The other one is only outlined, so that it's clear which is which.
+    static func drawButton(_ words: String, isMain: Bool, pixels: CGFloat = 2) -> CGImage? {
         let size = CGSize(width: 292, height: 72)
         guard let c = CGContext.canvas(width: Int(size.width * pixels), height: Int(size.height * pixels)) else { return nil }
         c.scaleBy(x: pixels, y: pixels)
-        for (inset, color) in [(4, paper), (8, ink)] as [(CGFloat, CGColor)] {
+        for (inset, color) in (isMain ? [(4, paper), (8, ink)] : [(4, paper), (8, ink), (10.5, paper)]) as [(CGFloat, CGColor)] {
             let r = CGRect(origin: .zero, size: size).insetBy(dx: inset, dy: inset)
             c.setFillColor(color)
             c.addPath(CGPath(roundedRect: r, cornerWidth: r.height / 2, cornerHeight: r.height / 2, transform: nil))
             c.fillPath()
         }
-        write("DOWNLOAD FOR MAC", height: 17, weight: 0.17, middle: CGPoint(x: size.width / 2, y: size.height / 2), color: paper, in: c)
+        write(words, height: 17, weight: 0.17, middle: CGPoint(x: size.width / 2, y: size.height / 2), color: isMain ? paper : ink, in: c)
         return c.makeImage()
     }
 
