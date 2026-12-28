@@ -36,6 +36,10 @@ swift run -c release catshot web docs/page/data.js
 
 `scripts/pictures.sh` does that as well, and redraws the pictures in the README.
 
+## Changing the words
+
+The app speaks English and Simplified Chinese. The English words are in the code, inside `tr("…")`, and the Chinese ones in `Sources/Purrsor/Resources/zh-Hans.lproj/Localizable.strings`. A test tells you when one is missing there.
+
 ## Adding a character
 
 [Making a character](docs/characters.md) goes through it step by step.

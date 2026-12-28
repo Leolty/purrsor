@@ -81,6 +81,8 @@ Under **Look** you can change the cat's colors, pattern, eyes, ears, tail, body,
 
 Rather have somebody else chase your pointer? Another animal takes about 20 lines of colors and sizes. [Making a character](docs/characters.md) shows how, with a fox as the example.
 
+The app speaks English and Simplified Chinese (简体中文). It follows your Mac, or you choose under **Settings**.
+
 ## Installing
 
 1. Open [Purrsor.dmg](https://github.com/Leolty/purrsor/releases/latest/download/Purrsor.dmg) and drag Purrsor into your Applications folder.

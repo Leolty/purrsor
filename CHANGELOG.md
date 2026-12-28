@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Simplified Chinese:** the window, the menus and the messages are available in Chinese. Purrsor follows the language of your Mac, or the one you choose under **Settings**. Thanks to [Douzi-Qishen](https://github.com/Douzi-Qishen)!
+- After a very quick click, the cat no longer holds on to the dot as if you were dragging something. Also by Douzi-Qishen.
+
 ## 1.3.2 (2026-12-28)
 
 **Pet it, or make it dizzy.**

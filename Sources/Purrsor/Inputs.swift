@@ -16,34 +16,26 @@ import CoreAudio
     // MARK: Buttons, wheel and keys
 
     // macOS keeps running totals of input events that any app may read. Comparing them once per frame catches every click, and there is no event tap that could slow anything down.
-    private struct Totals {
-        var left = Totals.read(.leftMouseDown), right = Totals.read(.rightMouseDown), other = Totals.read(.otherMouseDown)
-        var scroll = Totals.read(.scrollWheel), key = Totals.read(.keyDown)
-        static func read(_ type: CGEventType) -> UInt32 { CGEventSource.counterForEventType(.combinedSessionState, eventType: type) }
-    }
-    private var totals = Totals()
-    private var isDown = false
+    private static func count(_ type: CGEventType) -> UInt32 { CGEventSource.counterForEventType(.combinedSessionState, eventType: type) }
+    private static var presses: Buttons.Presses { .init(left: count(.leftMouseDown), right: count(.rightMouseDown), other: count(.otherMouseDown)) }
+    private var buttons = Buttons(Inputs.presses), scrolls = Inputs.count(.scrollWheel), keys = Inputs.count(.keyDown)
 
     /// Call once per frame.
     func poll() {
-        let t = Totals()
-        let left = t.left != totals.left, right = t.right != totals.right, other = t.other != totals.other
-        if left { onEvent(.press(.left)) }
-        if right { onEvent(.press(.right)) }
-        if other { onEvent(.press(.both)) }
+        // The presses come first. The other way around, a button that goes down in between would look like a finished click.
+        let presses = Inputs.presses
+        let isAnyDown = [CGMouseButton.left, .right, .center].contains { CGEventSource.buttonState(.combinedSessionState, button: $0) }
+        buttons.update(presses, isAnyDown: isAnyDown).forEach(onEvent)
 
-        // A click can begin and end between polls. Pair it with a release even if we never saw the button down.
-        let down = [CGMouseButton.left, .right, .center].contains { CGEventSource.buttonState(.combinedSessionState, button: $0) }
-        if !down && (isDown || left || right || other) { onEvent(.release) }
-        isDown = down
-
-        if t.scroll != totals.scroll { onEvent(.scroll) }
-        if t.key != totals.key { onKey(!NSEvent.modifierFlags.isDisjoint(with: [.command, .control])) }
-        totals = t
+        let scrolls = Inputs.count(.scrollWheel), keys = Inputs.count(.keyDown)
+        if scrolls != self.scrolls { onEvent(.scroll) }
+        if keys != self.keys { onKey(!NSEvent.modifierFlags.isDisjoint(with: [.command, .control])) }
+        self.scrolls = scrolls
+        self.keys = keys
     }
 
     /// Forgets what happened while nobody was looking.
-    func skip() { totals = Totals(); isDown = false }
+    func skip() { buttons = Buttons(Inputs.presses); scrolls = Inputs.count(.scrollWheel); keys = Inputs.count(.keyDown) }
 
     // MARK: Menus and launching apps
 
