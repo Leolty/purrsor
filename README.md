@@ -22,7 +22,7 @@
   <a href="https://github.com/Leolty/purrsor/releases/latest"><img src="https://img.shields.io/github/v/release/Leolty/purrsor?label=release&style=flat-square&labelColor=0b0b0b&color=e5b43a" alt="Latest release"></a>
   <a href="https://github.com/Leolty/purrsor/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/Leolty/purrsor/test.yml?branch=main&label=tests&style=flat-square&labelColor=0b0b0b" alt="Tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Leolty/purrsor?style=flat-square&labelColor=0b0b0b&color=e5b43a" alt="MIT License"></a>
-  <a href="https://claude.com/claude-code"><img src="https://img.shields.io/badge/built_by-Claude_Code_%C2%B7_Opus_5.6_Max-e5b43a?style=flat-square&labelColor=0b0b0b&logo=claude&logoColor=white" alt="Built by Claude Code, Opus 5.6 Max"></a>
+  <img src="https://img.shields.io/badge/built_by-Claude_Opus_5.6-e5b43a?style=flat-square&labelColor=0b0b0b" alt="Built by Claude Opus 5.6">
 </p>
 
 ## Tricks
@@ -134,4 +134,4 @@ Purrsor is inspired by, and replicates, the cat cursor that bitan paul ([@bitan_
 
 The sounds are recordings of real cats from Freesound, all in the public domain (CC0). The meows are [Cat Meow](https://freesound.org/people/Mafon2/sounds/436541/) by Mafon2, [female cat short meoow](https://freesound.org/people/Lupsi/sounds/448018/) by Lupsi and [mew.wav](https://freesound.org/people/Ayana225/sounds/615893/) by Ayana225, and the purrs are [Cat Purring (2)](https://freesound.org/people/shelbyshark/sounds/502052/) by shelbyshark and [Cat purring](https://freesound.org/people/TiesWijnen/sounds/364893/) by TiesWijnen. Thank you!
 
-It was built by [Claude Code](https://claude.com/claude-code) (Opus 5.6 Max). The code is available under the [MIT License](LICENSE).
+It was built by Claude Opus 5.6. The code is available under the [MIT License](LICENSE).
