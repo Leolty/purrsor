@@ -134,4 +134,4 @@ Purrsor is inspired by, and replicates, the cat cursor that bitan paul ([@bitan_
 
 The sounds are recordings of real cats from Freesound, all in the public domain (CC0). The meows are [Cat Meow](https://freesound.org/people/Mafon2/sounds/436541/) by Mafon2, [female cat short meoow](https://freesound.org/people/Lupsi/sounds/448018/) by Lupsi and [mew.wav](https://freesound.org/people/Ayana225/sounds/615893/) by Ayana225, and the purrs are [Cat Purring (2)](https://freesound.org/people/shelbyshark/sounds/502052/) by shelbyshark and [Cat purring](https://freesound.org/people/TiesWijnen/sounds/364893/) by TiesWijnen. Thank you!
 
-It was built by Claude Opus 5.6. The code is available under the [MIT License](LICENSE).
+It was built by [Claude Opus 5.6](https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6). The code is available under the [MIT License](LICENSE).
