@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.4.1 (2027-01-01)
+
+**The pointer stays in sight.**
 
 - **The pointer is no longer lost over password dialogs.** macOS keeps some of its own windows above everything else, such as the ones that ask for a password, for your keychain or for a permission. The cat and the dot disappeared below them while the normal pointer was hidden. Now the normal pointer comes back over such a window, and the cat returns when you leave it or it closes.
 
