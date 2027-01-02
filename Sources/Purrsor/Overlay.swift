@@ -74,6 +74,9 @@ import QuartzCore
     /// Whether pictures of the screen show what is in here.
     var sharing: NSWindow.SharingType { get { panel.sharingType } set { panel.sharingType = newValue } }
 
+    /// For asking what lies above it.
+    var window: CGWindowID { CGWindowID(max(0, panel.windowNumber)) }
+
     func open() { panel.orderFrontRegardless() }
     func close() { panel.orderOut(nil) }
 

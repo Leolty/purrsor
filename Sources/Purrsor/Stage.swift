@@ -49,6 +49,9 @@ import QuartzCore
     private var camera = Camera(), cameraTimer: Timer?
     /// Whether pictures of the screen leave the cat out at the moment.
     private var isUnseen = false { didSet { if isUnseen != oldValue { hideFromPictures() } } }
+    /// Where the Mac's own pointer is needed, because the cat would be out of sight below a window.
+    private var covers = Covers()
+    private var isCovered = false
     private var laser = Laser(), picture: SystemPointer.Picture?
     private var catOpacity: Float = 0, laserOpacity: Float = 0
     private var effect: (clip: Clip, progress: Float, opacity: Float)?
@@ -117,6 +120,8 @@ import QuartzCore
         frames = 0
         isMenuOpen = false
         waits = []
+        covers.forget()
+        isCovered = false
         presence = Presence(at: Vec2(Float(at.x), Float(at.y)), time: CACurrentMediaTime())
         overlays.forEach { $0.open() }
         yarn?.isShown = true
@@ -283,6 +288,7 @@ import QuartzCore
         if p != at {
             at = p
             presence.moved(to: Vec2(Float(p.x), Float(p.y)), at: now)
+            covers.moved()
             if CGEventSource.buttonState(.combinedSessionState, button: .left) { playing.reset() } else if let play = playing.moved(to: Vec2(Float(p.x), Float(p.y)), at: now) { cat.handle(play == .circle ? .circle : .pet) }
         }
         #if DEBUG
@@ -304,6 +310,7 @@ import QuartzCore
         }
         let laserChanges = laser.step(dt, towards: shape)
         checkNowAndThen(now)
+        checkCovers(now)
         cat.shrink = isMenuOpen ? 0.52 : 1
         cat.yard = yard
         cat.isOverText = if case .beam = pointer.look { true } else { false }
@@ -313,7 +320,7 @@ import QuartzCore
         updateEffect(dt)
 
         // Both go together. When the mouse moves again the mark is back at once, so that it is clear where it is, and the cat follows.
-        let isHidden = presence.isHidden(at: now)
+        let isHidden = presence.isHidden(at: now) || isCovered
         catOpacity += ((isHidden ? 0 : 1) - catOpacity) * (1 - exp(-dt * 18))
         laserOpacity += ((isHidden ? 0 : 1) - laserOpacity) * (1 - exp(-dt * (isHidden ? 18 : 70)))
 
@@ -332,9 +339,9 @@ import QuartzCore
         #if DEBUG
         if let rehearsal = Rehearsal.shared {
             rehearsal.record(link, cat: cat, dt: dt, cost: CACurrentMediaTime() - started, activity: activity, yarn: yarn?.at ?? .zero)
-        } else if frames > 2 { pointer.keepHidden() }
+        } else if isCovered { pointer.show() } else if frames > 2 { pointer.keepHidden() }
         #else
-        if frames > 2 { pointer.keepHidden() }
+        if isCovered { pointer.show() } else if frames > 2 { pointer.keepHidden() }
         #endif
 
         publishActivity(isHidden: isHidden)
@@ -373,6 +380,26 @@ import QuartzCore
                 camera.check(findings.hasCamera, at: now)
                 wait(for: .appIsStuck, findings.isStuck)
             }
+        }
+    }
+
+    /// The cat can't be above every window. Where it isn't, the Mac's own pointer comes back.
+    private func checkCovers(_ now: CFTimeInterval) {
+        let isNow = covers.contain(at)
+        if isNow != isCovered {
+            isCovered = isNow
+            #if DEBUG
+            Rehearsal.note("covered: \(isNow)")
+            #endif
+        }
+        guard let window = here?.window, window != 0, covers.shouldLook(at: now) else { return }
+        let displays = overlays.map(\.bounds)
+        Task.detached(priority: .utility) {
+            let above = Desk.windows(above: window)
+            #if DEBUG
+            DispatchQueue.main.async { MainActor.assumeIsolated { Rehearsal.note("above \(window): \(above.map { "\($0)" })") } }
+            #endif
+            await MainActor.run { [weak self] in self?.covers.found(above, displays: displays, pointerLayer: Int(CGWindowLevelForKey(.cursorWindow))) }
         }
     }
 

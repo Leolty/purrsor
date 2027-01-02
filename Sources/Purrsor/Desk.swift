@@ -1,4 +1,5 @@
 import AppKit
+import CatKit
 import IOKit.pwr_mgt
 
 /// What is on the screen at the moment, as far as the cat has to know: where windows are and which apps they belong to. Not what they are called or what is in them.
@@ -12,6 +13,17 @@ struct Desk: Sendable {
             guard let app = w[kCGWindowOwnerPID as String] as? pid_t, let layer = w[kCGWindowLayer as String] as? Int, let bounds = w[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
             return (app, w[kCGWindowOwnerName as String] as? String ?? "", layer, frame)
+        }
+    }
+
+    /// Everything that macOS shows above one of the app's own windows. Call it in the background as well.
+    static func windows(above window: CGWindowID) -> [Covers.Window] {
+        autoreleasepool {
+            let all = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow], window) as? [[String: Any]] ?? []
+            return all.compactMap { w in
+                guard let layer = w[kCGWindowLayer as String] as? Int, let bounds = w[kCGWindowBounds as String] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: bounds) else { return nil }
+                return .init(layer: layer, alpha: w[kCGWindowAlpha as String] as? Double ?? 1, frame: frame, isOurs: w[kCGWindowOwnerPID as String] as? pid_t == getpid())
+            }
         }
     }
 
